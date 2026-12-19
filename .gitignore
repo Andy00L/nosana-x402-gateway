@@ -31,3 +31,6 @@ docs/assets/DESIGN_TOKENS.md
 
 # logs
 *.log
+
+# python bytecode from running the skill checks
+__pycache__/
