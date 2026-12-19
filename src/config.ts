@@ -87,12 +87,16 @@ export interface GatewayConfig {
   readonly settlementDbPath: string;
   readonly adminToken: string | null;
   readonly minCreditsFloorCents: number;
+  readonly operatorMarkupBasisPoints: number;
   readonly trustProxy: boolean;
   readonly port: number;
 }
 
 const BASE58_PUBKEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MIN_JWT_SECRET_LENGTH = 32;
+const DEFAULT_OPERATOR_MARKUP_PERCENT = "10";
+const MAX_OPERATOR_MARKUP_PERCENT = 100;
+const PERCENT_WITH_TWO_DECIMALS_PATTERN = /^\d+(\.\d{1,2})?$/;
 const TRUE_VALUES = new Set(["1", "true"]);
 const FALSE_VALUES = new Set(["", "0", "false"]);
 
@@ -114,6 +118,10 @@ export const loadGatewayConfig = (environment: Record<string, string | undefined
   if (!Number.isInteger(minCreditsFloorCents) || minCreditsFloorCents < 0) {
     return err(`MIN_CREDITS_FLOOR_CENTS must be a non-negative integer, got "${floorText}"`);
   }
+  const markupText = environment.OPERATOR_MARKUP_PERCENT || DEFAULT_OPERATOR_MARKUP_PERCENT;
+  if (!PERCENT_WITH_TWO_DECIMALS_PATTERN.test(markupText) || Number(markupText) > MAX_OPERATOR_MARKUP_PERCENT) {
+    return err(`OPERATOR_MARKUP_PERCENT must be a percent from 0 to ${MAX_OPERATOR_MARKUP_PERCENT} with at most two decimals, got "${markupText}"`);
+  }
   const trustProxyText = environment.TRUST_PROXY ?? "";
   if (!TRUE_VALUES.has(trustProxyText) && !FALSE_VALUES.has(trustProxyText)) {
     return err(`TRUST_PROXY must be "1", "true", "0" or "false", got "${trustProxyText}"`);
@@ -133,6 +141,7 @@ export const loadGatewayConfig = (environment: Record<string, string | undefined
     settlementDbPath: environment.SETTLEMENT_DB_PATH || "data/gateway.db",
     adminToken: environment.ADMIN_TOKEN || null,
     minCreditsFloorCents,
+    operatorMarkupBasisPoints: Math.round(Number(markupText) * 100),
     trustProxy: TRUE_VALUES.has(trustProxyText),
     port,
   });

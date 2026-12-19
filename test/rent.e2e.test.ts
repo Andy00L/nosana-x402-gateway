@@ -35,6 +35,24 @@ test("a quote answers 402 with the PAYMENT-REQUIRED header the x402 client needs
   expect(jobsPosted(harness)).toBe(0);
 });
 
+test("the operator markup sets both the GET /markets price and the amount the 402 quote asks for", async () => {
+  const cases = [
+    { operatorMarkupBasisPoints: 0, usdPerHour: 0.0436, amountAtomic: "43600" },
+    { operatorMarkupBasisPoints: 1000, usdPerHour: 0.04796, amountAtomic: "47960" },
+  ];
+  for (const markupCase of cases) {
+    const harness = start({ operatorMarkupBasisPoints: markupCase.operatorMarkupBasisPoints });
+    const marketsBody = await readJson(await fetch(`${harness.gatewayUrl}/markets`));
+    const markets = marketsBody.markets as { slug: string; usd_per_hour: number; nosana_usd_per_hour: number }[];
+    expect(marketsBody.operator_markup_percent).toBe(markupCase.operatorMarkupBasisPoints / 100);
+    expect(markets.find((market) => market.slug === "nvidia-3060")).toMatchObject({ usd_per_hour: markupCase.usdPerHour, nosana_usd_per_hour: 0.0436 });
+    const quoteBody = await readJson(await harness.postRent());
+    expect((quoteBody.accepts as { amount: string }[])[0]?.amount).toBe(markupCase.amountAtomic);
+    await harness.stop();
+    running = null;
+  }
+});
+
 test("a paid rent settles once, posts one job under an idempotency key and returns a working session", async () => {
   const harness = start();
   const paymentHeader = createPaymentHeader();

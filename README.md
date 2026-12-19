@@ -59,10 +59,19 @@ That run is from 2026-07-08, before the 2026-12-19 rewrite. Links under
 
 The gateway reaches Nosana through the operator's `NOSANA_API_KEY` on Nosana's
 credits API. Agents never see that key. Every job runs on the operator's
-credits, and every payment lands in the operator's treasury. The quote is
-Nosana's market rate plus Nosana's network fee, with no operator margin. Anyone
-can run their own gateway with their own key and wallet; nothing in the code is
-tied to one operator.
+credits, and every payment lands in the operator's treasury. Anyone can run
+their own gateway with their own key and wallet; nothing in the code is tied to
+one operator.
+
+The quote is Nosana's market rate plus the operator's markup,
+`OPERATOR_MARKUP_PERCENT`, 10% by default, on rentals and extensions alike.
+`GET /markets` shows both prices and the markup. The operator pays Nosana's
+market rate for the minutes a job runs, a 2% fee on every credits top-up, and
+PayAI's $0.00079 per payment once its 1,000 free settlements are used. At the
+default markup the operator keeps about 5.6% of a one-hour `nvidia-3060` rental
+($0.048) and about 7.1% of a $0.40 rental. When an agent stops a job early,
+Nosana refunds the unused minutes to the operator's credits; the agent gets no
+refund.
 
 ## Quickstart
 
@@ -138,7 +147,7 @@ Field by field, the four messages look like this:
   <img src="docs/assets/payment-schema.svg" width="900" alt="The x402 rent exchange field by field: the POST /rent request body; the 402 response with x402 PaymentRequirements, an availability block and a hint; the paid retry carrying the PAYMENT-SIGNATURE header; and the 200 receipt with deployment_id, endpoints, a session JWT, the settlement tx, and next steps.">
 </p>
 
-- **Price.** Nosana's `usd_reward_per_hour` plus the market's `network_fee_percentage`, prorated per minute with one integer ceiling division in micro-USD. No floating point touches money. See [src/nosana/pricing.ts](src/nosana/pricing.ts).
+- **Price.** Nosana's `usd_reward_per_hour` plus `OPERATOR_MARKUP_PERCENT`, prorated per minute with one integer ceiling division in micro-USD. No floating point touches money. The credits check compares the balance with what Nosana will debit, the base rate rounded up to $0.001. See [src/nosana/pricing.ts](src/nosana/pricing.ts).
 - **Rentals run 60 to 1,440 minutes.** Nosana refuses credit jobs under an hour (`@nosana/api` 3.2.4 schema), so a shorter rental is refused before any money moves. Extensions start at one minute.
 - **Quotes cost no upstream call.** Markets, queue depth, the facilitator's fee payer and the credits balance are cached, served stale while one shared refresh runs. See [src/lib/refreshingValue.ts](src/lib/refreshingValue.ts).
 - **Idle hosts only, by default.** Each market's queue is read from its on-chain account with a 5-byte slice per market (12.7 KB instead of 735 KB per read). A market with no idle GPU host is refused with 409, and an unreadable queue with 503, before any money moves; `"require_available": false` pays anyway and waits for a host. See [src/nosana/chain.ts](src/nosana/chain.ts).
@@ -241,7 +250,7 @@ Bugs the rewrite fixed, each with a test or a model counterexample:
 | `GET /rent/:id` | session JWT | 200 status, endpoints, timeout, result once ended | 401 session, 502 lookup |
 | `POST /rent/:id/extend` | session JWT and x402 | 200 new timeout, new session | as `POST /rent`, plus 401 |
 | `POST /rent/:id/stop` | session JWT | 200 `STOPPED` with Nosana's outcome | 401 session, 502 upstream |
-| `GET /markets` | none | 200 markets with price, fee and availability | 429 rate limit, 502 upstream |
+| `GET /markets` | none | 200 markets with price, markup and availability | 429 rate limit, 502 upstream |
 | `GET /` | none | 200 the flow in words, for an agent | none |
 | `GET /health` | none | 200 | none |
 | `GET /admin/ledger`, `GET /admin/refunds`, `POST /admin/refunds/:key/mark-refunded` | `x-admin-token` | reconciliation, refund worklist with `spl-token` commands, refund record | 401, 404 when `ADMIN_TOKEN` is unset |
@@ -266,7 +275,7 @@ recorded a refund owed.
 ## What is real and what is not
 
 - **The rewrite has not run on mainnet yet.** Every path above ran against the fake upstreams, with the real gateway process and ledger. The next mainnet rental is the first.
-- **The 10% network fee is charged but unconfirmed for credit jobs.** Every market lists `network_fee_percentage` 10, and `@nosana/kit` added support for the jobs program's network fee on 2026-11-19. On 2026-07-08 the credits ledger reserved only the base rate. Each rental logs the quoted price next to the cost Nosana reports, so the first one settles the question.
+- **Nosana's credit billing is measured, not documented.** Read on 2026-12-19 from `GET /credits/transactions` for four jobs: a job's start debits `usd_reward_per_hour` times its timeout, rounded up to $0.001, and its end refunds the unused time. The 10% `network_fee_percentage` every market lists is not billed on credit jobs, so the gateway does not add it. Top-ups carry a 2% fee, by card and by USDC. Each rental logs the amount charged next to the cost Nosana reports, so a billing change shows in the logs.
 - **Service URLs rest on an undocumented derivation.** It matches `@nosana/endpoints` 3.2.4 and worked on mainnet, but Nosana does not document it as a contract.
 - **Refunds are recorded and tooled, not automated.** `GET /admin/refunds` gives a ready `spl-token transfer` command per refund; the operator signs. A settled payment becomes refundable only after its 24-hour retry window, once the operator confirms no job exists on Nosana.
 - **Rate limiting is per address and in memory:** 60 requests a minute, reset by a restart. Set `TRUST_PROXY=1` behind a reverse proxy.
@@ -278,7 +287,7 @@ recorded a refund owed.
 | --- | --- |
 | `bun run dev` | run the gateway from source, restarting on change |
 | `bun run build`, then `bun run start` | bundle to `dist/gateway.js` and run it |
-| `bun run check` | typecheck and run the 58 tests |
+| `bun run check` | typecheck and run the 60 tests |
 | `TLA2TOOLS=<path to tla2tools.jar> bun run check:payment` | model-check the payment flow and run the tests |
 | `bun run bench` | measure every path against the fake upstreams |
 | `bun run demo:agent` | the mock x402 agent; spends real USDC when `AGENT_WALLET_SECRET` is set |

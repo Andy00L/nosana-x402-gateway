@@ -1,8 +1,8 @@
 # Integration spec: native x402 on Nosana
 
 For the Nosana team. What the gateway proves, exactly where it touches Nosana
-today, the three ways to adopt it, and the two confirmations only Nosana can
-give. Everything here is verifiable against the code in this repository and the
+today, the three ways to adopt it, how Nosana bills a credits-rail renter, and
+the one confirmation only Nosana can give. Everything here is verifiable against the code in this repository and the
 mainnet transactions in the [README](../README.md#live-on-solana-mainnet).
 
 ## What is proven
@@ -25,7 +25,7 @@ gateway calls them over plain HTTP; it no longer depends on `@nosana/kit`.
 
 | Touchpoint | Call | Used for |
 | --- | --- | --- |
-| Markets API | `GET /markets/` on host-manager | live `usd_reward_per_hour` and `network_fee_percentage` |
+| Markets API | `GET /markets/` on host-manager | live `usd_reward_per_hour` |
 | On-chain markets | `getProgramAccounts` on the jobs program, sliced to 5 bytes per market | queue depth: idle hosts vs waiting jobs; a market with no idle host is refused before payment unless the agent sends `require_available: false` |
 | Credits API | `GET /credits/balance`, `POST /jobs/list`, `/jobs/{address}/extend`, `/jobs/{address}/stop` on client-manager with a `nos_` key and an `Idempotency-Key` | posting jobs (at least 3,600 s, Nosana's credit-job minimum) and their lifecycle, at most one job per payment; stops are retried under one key |
 | Indexer | `GET /jobs/{address}` | job state, start, timeout, definition and result CID for status, extend, results and the expiry sweep |
@@ -54,23 +54,30 @@ gateway and moves with it.
    agent-tested. Work: one paid route plus a ledger credit entry; the x402
    verify and settle calls are two HTTP requests to a facilitator.
 
-## The two confirmations only Nosana can give
+## How Nosana bills a credits-rail renter
 
-1. **Renter fee semantics.** Measured on 2026-07-08: on-chain job accounts
-   price at 1.1x the base rate (`job_price_per_second` over
-   `reward_per_second` is 1.1 on all 16 markets checked, matching
-   `network_fee_percentage` of 10), yet the credits ledger reserved exactly
-   the base rate for this gateway's test job. Which is intended for a
-   credits-rail renter? Since 2026-12-19 the gateway charges base plus
-   `network_fee_percentage`, and logs each rental's quote next to the cost the
-   credits API reports, so the first rental shows whether the fee is charged
-   (ticket 1744).
-2. **Is the expose-hash derivation a contract?** The credits API returns no
-   endpoint field, so the gateway derives service URLs with the same
-   `getExposeIdHash(opIndex, port, jobAddress)` that nosana-cli uses,
-   verified working on mainnet. If Nosana confirms the derivation and the
-   `node.k8s.prd.nos.ci` ingress as stable, this is settled; the cleaner fix
-   is returning endpoints from the jobs API itself.
+On-chain job accounts price at 1.1x the base rate: `job_price_per_second`
+over `reward_per_second` is 1.1 on all 16 markets checked on 2026-07-08,
+matching `network_fee_percentage` of 10. The credits ledger does not charge
+that fee. Read on 2026-12-19 from `GET /credits/transactions` for four jobs, a
+job's start debits `usd_reward_per_hour` times its timeout, rounded up to
+$0.001, and its end refunds the unused time at the same rate. Top-ups carry a
+2% fee, by card and by USDC. This answers ticket 1744, unless Nosana plans to
+bill the network fee on credit jobs later.
+
+The gateway therefore quotes the base rate plus the operator's own markup,
+`OPERATOR_MARKUP_PERCENT`, 10% by default, and checks the credits balance
+against the base-rate debit. Each rental logs the amount charged next to the
+cost the credits API reports, so a billing change shows in the logs.
+
+## The confirmation only Nosana can give
+
+**Is the expose-hash derivation a contract?** The credits API returns no
+endpoint field, so the gateway derives service URLs with the same
+`getExposeIdHash(opIndex, port, jobAddress)` that nosana-cli uses, verified
+working on mainnet. If Nosana confirms the derivation and the
+`node.k8s.prd.nos.ci` ingress as stable, this is settled; the cleaner fix is
+returning endpoints from the jobs API itself.
 
 Two smaller asks, non-blocking: dashboard-issued keys that authorize against
 the devnet client-manager (devnet testing currently requires mainnet), and a

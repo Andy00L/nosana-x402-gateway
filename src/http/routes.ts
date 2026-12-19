@@ -146,7 +146,7 @@ export const createRoutes = (dependencies: RouteDependencies) => {
       if (!availableCreditsUsd.ok) {
         return respondWithError(503, availableCreditsUsd.reason);
       }
-      if (!creditsCoverQuote(availableCreditsUsd.value, quote.amountAtomic, config.minCreditsFloorCents)) {
+      if (!creditsCoverQuote(availableCreditsUsd.value, quote.nosanaCostAtomic, config.minCreditsFloorCents)) {
         return respondWithError(503, "gateway credits balance cannot cover this rental right now: retry later or pick a cheaper market");
       }
     }
@@ -198,7 +198,7 @@ export const createRoutes = (dependencies: RouteDependencies) => {
     if (!jobValidation.success) {
       return respondWithError(400, `invalid job_definition: ${describeJobValidation(jobValidation)}`);
     }
-    const quote = computeRentQuote(market.value, durationMinutes.value);
+    const quote = computeRentQuote(market.value, durationMinutes.value, config.operatorMarkupBasisPoints);
     const availability = selectAvailability(await readAvailability(), market.value.address);
     if (isIdleHostRequired && !availability.ok) {
       return respondWithError(
@@ -287,7 +287,7 @@ export const createRoutes = (dependencies: RouteDependencies) => {
     if (!market.ok) {
       return market.reason;
     }
-    const quote = computeRentQuote(market.value, addedMinutes.value);
+    const quote = computeRentQuote(market.value, addedMinutes.value, config.operatorMarkupBasisPoints);
     return respondToPaidRequest(request, quote, { kind: "extend", deploymentId }, null, (receipt) => {
       const totalMinutes = session.value.minutes + receipt.durationMinutes;
       return respondWithJson({
@@ -326,14 +326,14 @@ export const createRoutes = (dependencies: RouteDependencies) => {
       return respondWithError(502, marketIndex.reason);
     }
     return respondWithJson({
+      operator_markup_percent: config.operatorMarkupBasisPoints / 100,
       markets: marketIndex.value.markets.map((market) => ({
         slug: market.slug,
         name: market.name,
         address: market.address,
         type: market.type,
-        usd_per_hour: Number(formatAtomicUsd(computeRentQuote(market, 60).amountAtomic)),
+        usd_per_hour: Number(formatAtomicUsd(computeRentQuote(market, 60, config.operatorMarkupBasisPoints).amountAtomic)),
         nosana_usd_per_hour: market.usdPerHour,
-        network_fee_percent: market.networkFeePercent,
         availability: formatAvailability(selectAvailability(allAvailability, market.address)),
       })),
     });
@@ -346,7 +346,7 @@ export const createRoutes = (dependencies: RouteDependencies) => {
   return {
     warmCaches,
     routes: {
-      "/": { GET: () => respondWithJson(buildServiceDescription(config.network.x402Network)) },
+      "/": { GET: () => respondWithJson(buildServiceDescription(config.network.x402Network, config.operatorMarkupBasisPoints / 100)) },
       "/health": { GET: () => respondWithJson({ status: "ok" }) },
       "/markets": { GET: listMarkets },
       "/rent": { POST: rent },

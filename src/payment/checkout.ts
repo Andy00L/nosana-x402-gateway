@@ -150,7 +150,7 @@ const runCheckout = async (
   if (!availableCreditsUsd.ok) {
     return fail(503, availableCreditsUsd.reason);
   }
-  if (!creditsCoverQuote(availableCreditsUsd.value, quote.amountAtomic, dependencies.minCreditsFloorCents)) {
+  if (!creditsCoverQuote(availableCreditsUsd.value, quote.nosanaCostAtomic, dependencies.minCreditsFloorCents)) {
     return fail(503, "gateway credits balance cannot cover this rental right now: retry later or pick a cheaper market");
   }
   if (!pinned.ok) {

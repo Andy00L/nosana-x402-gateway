@@ -1,5 +1,5 @@
 path	functions	sha256	confirmed	commit
-src/payment/checkout.ts	checkout,answerKnownPayment,fulfillSettledPayment,resumeSettledPayments	4791e14871750d8f11fc415b7e82f97d37245c976050cf7e31967d3023f9cf70	2026-12-19	-
+src/payment/checkout.ts	checkout,answerKnownPayment,fulfillSettledPayment,resumeSettledPayments	388001711a69eeceb6afd2cabd71720cdbd032177e0b00e7287ba670c78975b4	2026-12-19	-
 src/payment/ledger.ts	PAYMENT_TRANSITIONS,createLedger,reserve,advance,markRefunded	2ecea98ef70e5aed9908a19198c0e93c9d93f5eb4b933209473deb18bd751c5c	2026-12-19	-
 src/payment/facilitator.ts	classifySettleAnswer,createFacilitator	c7d1ea773bd84fc7e6943d188c125e0459d62f99324a63f5a8eff013c1940efa	2026-12-19	-
 src/nosana/api.ts	callWithIdempotencyKey,classifyFailure,postJob	91d9259546d2455f0b0e7198fdf2003d3467cafc84d99c525662b1141c241e04	2026-12-19	-

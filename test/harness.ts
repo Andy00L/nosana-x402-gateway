@@ -36,6 +36,7 @@ export const startTestGateway = (overrides: Partial<GatewayConfig> = {}) => {
     settlementDbPath: ":memory:",
     adminToken: ADMIN_TOKEN,
     minCreditsFloorCents: 0,
+    operatorMarkupBasisPoints: 1000,
     trustProxy: false,
     port: 0,
     ...overrides,
