@@ -11,7 +11,7 @@
 //                           absent an ephemeral wallet is generated and the
 //                           run stops at payment with faucet instructions
 //   AGENT_X402_NETWORK      "solana-devnet" (default) or "solana"
-//   AGENT_MARKET            market slug; default: cheapest listed market
+//   AGENT_MARKET            market slug; default: cheapest market with an idle GPU host
 //   AGENT_DURATION_MINUTES  rental length, 60 to 1440 (default 60, Nosana's credit-job minimum)
 //   AGENT_EXTEND_MINUTES    extension length (default 5)
 import { Keypair, type VersionedTransaction } from "@solana/web3.js";
@@ -119,7 +119,7 @@ const runAgentDemo = async () => {
     const marketsResponse = await fetch(`${GATEWAY_URL}/markets`);
     const marketsBody = await readJsonBody(marketsResponse);
     const markets = Array.isArray(marketsBody.markets)
-      ? (marketsBody.markets as { slug?: string; usd_per_hour?: number }[])
+      ? (marketsBody.markets as { slug?: string; usd_per_hour?: number; availability?: { status?: string } }[])
       : [];
     if (marketsResponse.status !== 200 || markets.length === 0) {
       recordStep("discover markets", "FAIL", `status=${marketsResponse.status}`);
@@ -127,7 +127,8 @@ const runAgentDemo = async () => {
     }
     if (!chosenMarket) {
       const pricedMarkets = markets.filter(
-        (market) => typeof market.usd_per_hour === "number" && market.usd_per_hour > 0,
+        (market) =>
+          typeof market.usd_per_hour === "number" && market.usd_per_hour > 0 && market.availability?.status === "nodes_available",
       );
       pricedMarkets.sort(
         (leftMarket, rightMarket) =>
@@ -136,7 +137,7 @@ const runAgentDemo = async () => {
       chosenMarket = pricedMarkets[0]?.slug;
     }
     if (!chosenMarket) {
-      recordStep("discover markets", "FAIL", "no priced market found");
+      recordStep("discover markets", "BLOCKED", "no priced market has an idle GPU host right now; retry later or set AGENT_MARKET");
       return printSummaryAndExit();
     }
     recordStep("discover markets", "PASS", `${markets.length} markets, using "${chosenMarket}"`);

@@ -26,7 +26,7 @@ gateway calls them over plain HTTP; it no longer depends on `@nosana/kit`.
 | Touchpoint | Call | Used for |
 | --- | --- | --- |
 | Markets API | `GET /markets/` on host-manager | live `usd_reward_per_hour` and `network_fee_percentage` |
-| On-chain markets | `getProgramAccounts` on the jobs program, sliced to 5 bytes per market | queue depth: idle hosts vs waiting jobs, disclosed before payment |
+| On-chain markets | `getProgramAccounts` on the jobs program, sliced to 5 bytes per market | queue depth: idle hosts vs waiting jobs; a market with no idle host is refused before payment unless the agent sends `require_available: false` |
 | Credits API | `GET /credits/balance`, `POST /jobs/list`, `/jobs/{address}/extend`, `/jobs/{address}/stop` on client-manager with a `nos_` key and an `Idempotency-Key` | posting jobs (at least 3,600 s, Nosana's credit-job minimum) and their lifecycle, at most one job per payment; stops are retried under one key |
 | Indexer | `GET /jobs/{address}` | job state, start, timeout, definition and result CID for status, extend, results and the expiry sweep |
 | Expose hash | the derivation of `@nosana/endpoints` 3.2.4, reimplemented and differential-tested | each exposed port's `https://<hash>.node.k8s.prd.nos.ci` URL |

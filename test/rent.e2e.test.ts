@@ -5,7 +5,7 @@ import { createNosanaApi } from "../src/nosana/api.ts";
 import { stopExpiredJobs } from "../src/nosana/expiredJobs.ts";
 import { OWED_STATUSES } from "../src/payment/ledger.ts";
 import { verifySession } from "../src/payment/session.ts";
-import type { SettleBehavior } from "../dev/fakeUpstreams.ts";
+import { type FakeUpstreamControls, type SettleBehavior, TEST_MARKET_ADDRESS } from "../dev/fakeUpstreams.ts";
 
 let running: TestGateway | null = null;
 const start = (...options: Parameters<typeof startTestGateway>) => {
@@ -196,6 +196,29 @@ test.each([1, 5, 59])(
     expect(jobsPosted(harness)).toBe(0);
   },
 );
+
+const UNAVAILABLE_MARKET_CASES: Array<{ situation: string; makeUnavailable: (controls: FakeUpstreamControls) => void; refusalStatus: number }> = [
+  { situation: "has jobs queued and no idle host", makeUnavailable: (controls) => { controls.idleHostsByMarket = {}; }, refusalStatus: 409 },
+  { situation: "has no host online", makeUnavailable: (controls) => { controls.idleHostsByMarket = { [TEST_MARKET_ADDRESS]: 0 }; }, refusalStatus: 409 },
+  { situation: "cannot have its queue read", makeUnavailable: (controls) => { controls.queueReadFails = true; }, refusalStatus: 503 },
+];
+
+for (const { situation, makeUnavailable, refusalStatus } of UNAVAILABLE_MARKET_CASES) {
+  test(`a market that ${situation} is refused before any money moves, unless the agent opts in to wait`, async () => {
+    const harness = start();
+    makeUnavailable(harness.fakeUpstreams.controls);
+    const refusedQuote = await harness.postRent();
+    expect(refusedQuote.status).toBe(refusalStatus);
+    expect(String((await readJson(refusedQuote)).error)).toContain('"require_available": false');
+    expect((await harness.postRent(createPaymentHeader())).status).toBe(refusalStatus);
+    expect(callsTo(harness, "POST facilitator/verify")).toBe(0);
+    expect(callsTo(harness, "POST facilitator/settle")).toBe(0);
+    const waitingBody = { market: "nvidia-3060", duration_minutes: 60, job_definition: SIGN_OFF_JOB_DEFINITION, require_available: false };
+    expect((await harness.postRent(undefined, waitingBody)).status).toBe(402);
+    expect((await harness.postRent(createPaymentHeader(), waitingBody)).status).toBe(200);
+    expect(jobsPosted(harness)).toBe(1);
+  });
+}
 
 test("an invalid payment or an uncovered rental moves no money and reserves nothing", async () => {
   const harness = start();

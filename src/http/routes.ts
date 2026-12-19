@@ -35,8 +35,8 @@ interface MarketIndex {
 
 const AVAILABILITY_NOTES: Record<MarketAvailability["status"], (availability: MarketAvailability) => string> = {
   nodes_available: (availability) => `${availability.nodesAvailable} GPU host(s) idle now; a paid job starts immediately`,
-  queued: (availability) => `no idle host; ${availability.jobsQueued} job(s) queued ahead, a paid job waits for a host`,
-  no_nodes_available: () => "no idle host right now; a paid job waits for the next host to come online",
+  queued: (availability) => `no idle host; ${availability.jobsQueued} job(s) queued ahead; renting here needs "require_available": false and waits for a host`,
+  no_nodes_available: () => 'no idle host right now; renting here needs "require_available": false and waits for the next host',
 };
 
 export const formatAvailability = (availability: Result<MarketAvailability>) =>
@@ -189,6 +189,7 @@ export const createRoutes = (dependencies: RouteDependencies) => {
     if (require_available !== undefined && typeof require_available !== "boolean") {
       return respondWithError(400, '"require_available" must be a boolean when provided');
     }
+    const isIdleHostRequired = require_available !== false;
     const market = await findMarket(marketKey);
     if (!market.ok) {
       return market.reason;
@@ -199,10 +200,16 @@ export const createRoutes = (dependencies: RouteDependencies) => {
     }
     const quote = computeRentQuote(market.value, durationMinutes.value);
     const availability = selectAvailability(await readAvailability(), market.value.address);
-    if (require_available === true && (!availability.ok || availability.value.status !== "nodes_available")) {
+    if (isIdleHostRequired && !availability.ok) {
+      return respondWithError(
+        503,
+        `GPU host availability could not be read (${availability.reason}): retry shortly, or send "require_available": false to pay without this check`,
+      );
+    }
+    if (isIdleHostRequired && availability.ok && availability.value.status !== "nodes_available") {
       return respondWithError(
         409,
-        "require_available was set but no GPU host is idle in this market right now: retry later, or omit require_available to pay and wait in the queue",
+        `no GPU host is idle in this market right now (${AVAILABILITY_NOTES[availability.value.status](availability.value)}): pick a market with idle hosts from GET /markets, or send "require_available": false to pay and wait`,
       );
     }
     return respondToPaidRequest(request, quote, { kind: "rent", jobDefinition: jobValidation.data }, availability, (receipt) => {

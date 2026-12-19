@@ -62,6 +62,8 @@ export interface FakeUpstreamControls {
   jobIsTerminal: boolean;
   stopFailuresLeft: number;
   jobStartedSecondsAgo: number;
+  idleHostsByMarket: Record<string, number>;
+  queueReadFails: boolean;
 }
 
 export interface FakeUpstreamLedger {
@@ -90,6 +92,16 @@ const CREDIT_JOB_MIN_TIMEOUT_SECONDS = 3600;
 const SIGN_OFF_RESULT_CID = "QmakwWZGymDcKxxfUnZTJgNvVsHmYC2kSvV2mxJYJrKEng";
 const EMPTY_RESULT_CID = "QmNLei78zWmzUdbeRB3CiUfAizWUrbeeZh5K1rhAQKCh51";
 
+const NODE_QUEUE_TYPE = 1;
+export const TEST_MARKET_ADDRESS = nosanaMarkets.find((market) => market.slug === "nvidia-3060")?.address ?? "";
+
+const encodeIdleHostQueue = (idleHostCount: number): string => {
+  const queueFields = Buffer.alloc(5);
+  queueFields[0] = NODE_QUEUE_TYPE;
+  queueFields.writeUInt32LE(idleHostCount, 1);
+  return queueFields.toString("base64");
+};
+
 const SIGN_OFF_JOB_DEFINITION = {
   version: "0.1",
   type: "container",
@@ -107,6 +119,8 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
     jobIsTerminal: false,
     stopFailuresLeft: 0,
     jobStartedSecondsAgo: 60,
+    idleHostsByMarket: { [TEST_MARKET_ADDRESS]: 2 },
+    queueReadFails: false,
   };
   const ledger: FakeUpstreamLedger = {
     callsByRoute: new Map(),
@@ -189,7 +203,14 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
   const respondToRpc = async (request: Request): Promise<Response> => {
     const rpcRequest = (await request.json()) as { id: unknown };
     await countCall("POST rpc/getProgramAccounts");
-    return Response.json({ jsonrpc: "2.0", id: rpcRequest.id, result: (marketQueuesSlice as { result: unknown }).result });
+    if (controls.queueReadFails) {
+      return new Response("rpc unavailable", { status: 503 });
+    }
+    const marketAccounts = marketQueuesSlice.result.map((account) => {
+      const idleHostCount = controls.idleHostsByMarket[account.pubkey];
+      return idleHostCount === undefined ? account : { ...account, account: { ...account.account, data: [encodeIdleHostQueue(idleHostCount), "base64"] } };
+    });
+    return Response.json({ jsonrpc: "2.0", id: rpcRequest.id, result: marketAccounts });
   };
 
   const routeRequest = async (request: Request): Promise<Response> => {
