@@ -12,14 +12,14 @@
 //                           run stops at payment with faucet instructions
 //   AGENT_X402_NETWORK      "solana-devnet" (default) or "solana"
 //   AGENT_MARKET            market slug; default: cheapest listed market
-//   AGENT_DURATION_MINUTES  rental and extension length (default 2)
+//   AGENT_DURATION_MINUTES  rental length, 60 to 1440 (default 60, Nosana's credit-job minimum)
+//   AGENT_EXTEND_MINUTES    extension length (default 5)
 import { Keypair, type VersionedTransaction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { createX402Client } from "x402-solana/client";
 
 // Devnet USDC faucet for funding the agent wallet (Circle's official faucet).
 const DEVNET_USDC_FAUCET_URL = "https://faucet.circle.com";
-// Poll cadence and ceiling for waiting on a deployment to reach RUNNING.
 const POLL_INTERVAL_MS = 10_000;
 const POLL_TIMEOUT_MS = 300_000;
 // Retry window for the exposed service URL after RUNNING: the FRP tunnel on
@@ -29,18 +29,13 @@ const ENDPOINT_RETRY_INTERVAL_MS = 5_000;
 const ENDPOINT_RETRY_TIMEOUT_MS = 90_000;
 
 const GATEWAY_URL = process.env.GATEWAY_URL ?? "http://localhost:3000";
-// Guarded parse: a garbage AGENT_DURATION_MINUTES would otherwise become NaN,
-// serialize to null in the request body, and fail as a confusing gateway 400.
-const DEFAULT_DURATION_MINUTES = 2;
-const parsedDurationMinutes = Number.parseInt(process.env.AGENT_DURATION_MINUTES ?? "", 10);
-const AGENT_DURATION_MINUTES =
-  Number.isInteger(parsedDurationMinutes) && parsedDurationMinutes >= 1
-    ? parsedDurationMinutes
-    : DEFAULT_DURATION_MINUTES;
+const readMinutesSetting = (settingValue: string | undefined, defaultMinutes: number, minimumMinutes: number): number => {
+  const parsedMinutes = Number.parseInt(settingValue ?? "", 10);
+  return Number.isInteger(parsedMinutes) && parsedMinutes >= minimumMinutes ? parsedMinutes : defaultMinutes;
+};
+const AGENT_DURATION_MINUTES = readMinutesSetting(process.env.AGENT_DURATION_MINUTES, 60, 60);
+const AGENT_EXTEND_MINUTES = readMinutesSetting(process.env.AGENT_EXTEND_MINUTES, 5, 1);
 
-// The sign-off job serves an HTTP port so the "poll the endpoint" step is
-// testable: nginx on port 80, exposed through Nosana
-// (docs/x402-execution-plan.md section 9).
 const SIGN_OFF_JOB_DEFINITION = {
   version: "0.1",
   type: "container",
@@ -86,9 +81,7 @@ const readJsonBody = async (response: Response): Promise<Record<string, unknown>
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
-  } catch {
-    // fall through: non-JSON body summarized below
-  }
+  } catch {}
   return { raw: bodyText.slice(0, 200) };
 };
 
@@ -121,7 +114,6 @@ const runAgentDemo = async () => {
     network: process.env.AGENT_X402_NETWORK === "solana" ? "solana" : "solana-devnet",
   });
 
-  // Step 1: discover markets (plain HTTP, no auth, no payment).
   let chosenMarket = process.env.AGENT_MARKET;
   try {
     const marketsResponse = await fetch(`${GATEWAY_URL}/markets`);
@@ -157,7 +149,6 @@ const runAgentDemo = async () => {
     return printSummaryAndExit();
   }
 
-  // Step 2: rent. The x402 client transparently answers the 402 by paying.
   let deploymentId = "";
   let session = "";
   try {
@@ -209,7 +200,6 @@ const runAgentDemo = async () => {
 
   const sessionHeaders = { authorization: `Bearer ${session}` };
 
-  // Step 3: poll status until the deployment reports RUNNING.
   let endpointUrl = "";
   const pollDeadline = Date.now() + POLL_TIMEOUT_MS;
   let lastStatus = "unknown";
@@ -270,8 +260,6 @@ const runAgentDemo = async () => {
       lastEndpointDetail,
     );
   } else {
-    // The gateway derives an endpoint for every exposed port, so an empty list
-    // means this job definition exposes none. Not a failure of the flow.
     recordStep(
       "hit deployment endpoint",
       "BLOCKED",
@@ -279,11 +267,10 @@ const runAgentDemo = async () => {
     );
   }
 
-  // Step 5: extend the rental (a second x402 payment).
   const extendResponse = await x402Client.fetch(`${GATEWAY_URL}/rent/${deploymentId}/extend`, {
     method: "POST",
     headers: { "content-type": "application/json", ...sessionHeaders },
-    body: JSON.stringify({ duration_minutes: AGENT_DURATION_MINUTES }),
+    body: JSON.stringify({ duration_minutes: AGENT_EXTEND_MINUTES }),
   });
   const extendBody = await readJsonBody(extendResponse);
   if (extendResponse.status === 200) {
@@ -301,14 +288,13 @@ const runAgentDemo = async () => {
     recordStep("extend (pay 402)", "FAIL", `status=${extendResponse.status} body=${JSON.stringify(extendBody).slice(0, 160)}`);
   }
 
-  // Step 6: stop the rental.
   const stopResponse = await fetch(`${GATEWAY_URL}/rent/${deploymentId}/stop`, {
     method: "POST",
     headers: { authorization: `Bearer ${session}` },
   });
   const stopBody = await readJsonBody(stopResponse);
   if (stopResponse.status === 200) {
-    recordStep("stop", "PASS", `final status=${String(stopBody.status)}`);
+    recordStep("stop", "PASS", `final status=${String(stopBody.status)} outcome=${String(stopBody.outcome)}`);
   } else {
     recordStep("stop", "FAIL", `status=${stopResponse.status} body=${JSON.stringify(stopBody).slice(0, 160)}`);
   }

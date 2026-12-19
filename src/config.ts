@@ -1,124 +1,139 @@
-import { NosanaNetwork } from "@nosana/kit";
-import { type Result, ok, err } from "./lib/result.js";
+import { defaultIPFSConfig } from "@nosana/ipfs/dist/defaults/index.js";
+import { type Result, ok, err } from "./lib/result.ts";
 
-// Quote validity window in seconds. Bounds how long a signed payment stays
-// acceptable; the payer's transaction blockhash (about 150 slots) is the hard
-// on-chain limit. Default mirrors x402-solana RouteConfig.maxTimeoutSeconds.
-export const QUOTE_TIMEOUT_SECONDS = 300;
+export type NetworkName = "mainnet" | "devnet";
 
-// Rental duration bounds in minutes. Nosana's DeploymentCreateBody requires at
-// least 1 minute (sourceRef: @nosana/api dist/client/deployment-manager/schema.d.ts).
-// The 24h ceiling is gateway policy for v1, not a Nosana limit.
-export const MIN_RENT_DURATION_MINUTES = 1;
-export const MAX_RENT_DURATION_MINUTES = 1440;
+export interface NetworkConstants {
+  readonly name: NetworkName;
+  readonly x402Network: string;
+  readonly x402LegacyNetwork: "solana" | "solana-devnet";
+  readonly usdcMint: string;
+  readonly jobsProgram: string;
+  readonly solanaRpcUrl: string;
+  readonly clientManagerUrl: string;
+  readonly hostManagerUrl: string;
+  readonly indexerUrl: string;
+  readonly exposeDomain: string;
+  readonly ipfsApiUrl: string;
+}
 
-// Base58 pubkey shape (Solana addresses are 32 to 44 base58 chars).
-const BASE58_PUBKEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// sourceRef: x402-solana 2.0.4 dist/server (CAIP-2 ids, USDC mints),
+// @nosana/types Common NOSANA_PROGRAM_ADDRESSES, @nosana/api 2.7.0
+// dist/defaults (service URLs), nosana-cli FRP_SERVER_ADDRESS (expose
+// domains, verified live 2026-07-08), @nosana/ipfs defaults (Pinata API).
+export const NETWORKS: Record<NetworkName, NetworkConstants> = {
+  mainnet: {
+    name: "mainnet",
+    x402Network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    x402LegacyNetwork: "solana",
+    usdcMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    jobsProgram: "nosJhNRqr2bc9g1nfGDcXXTXvYUmxD4cVwy2pMWhrYM",
+    solanaRpcUrl: "https://api.mainnet-beta.solana.com",
+    clientManagerUrl: "https://client-manager.k8s.prd.nosana.com",
+    hostManagerUrl: "https://host-manager.k8s.prd.nosana.com",
+    indexerUrl: "https://blockchain-indexer.k8s.prd.nos.ci",
+    exposeDomain: "node.k8s.prd.nos.ci",
+    ipfsApiUrl: defaultIPFSConfig.api,
+  },
+  devnet: {
+    name: "devnet",
+    x402Network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    x402LegacyNetwork: "solana-devnet",
+    usdcMint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+    jobsProgram: "nosJTmGQxvwXy23vng5UjkTbfv91Bzf9jEuro78dAGR",
+    solanaRpcUrl: "https://api.devnet.solana.com",
+    clientManagerUrl: "https://client-manager.k8s.dev.nosana.com",
+    hostManagerUrl: "https://host-manager.k8s.dev.nosana.com",
+    indexerUrl: "https://blockchain-indexer.k8s.dev.nos.ci",
+    exposeDomain: "node.k8s.dev.nos.ci",
+    ipfsApiUrl: defaultIPFSConfig.api,
+  },
+};
 
-// Default facilitator: PayAI, gasless, no API key needed on devnet
-// (sourceRef: docs/x402-execution-plan.md section 3).
-const DEFAULT_FACILITATOR_URL = "https://facilitator.payai.network";
+// Bun caps a connection's idleTimeout at 255 s, and a connection cut after
+// settle loses the agent's receipt.
+export const UPSTREAM_TIMEOUTS_MS = {
+  marketsRead: 10_000,
+  queueRead: 8_000,
+  jobRead: 10_000,
+  feePayerRead: 5_000,
+  verify: 15_000,
+  creditsRead: 10_000,
+  pin: 15_000,
+  // PayAI's /settle waits for the on-chain outcome up to 100 s (sourceRef:
+  // docs.payai.network/x402/facilitators/capacity-and-limits, read 2026-12-19).
+  settle: 110_000,
+  fulfillAttempt: 20_000,
+  fulfillTotal: 90_000,
+  stop: 20_000,
+  stopTotal: 45_000,
+} as const;
+export const CONNECTION_IDLE_TIMEOUT_SECONDS = 250;
 
-const DEFAULT_PORT = 3000;
-
-// Minimum JWT secret length in characters; 32 bytes hex is 64 chars, anything
-// shorter than 32 chars is too weak to sign sessions with.
-const MIN_JWT_SECRET_LENGTH = 32;
-
-const DEFAULT_SETTLEMENT_DB_PATH = "data/gateway.db";
+// Credit-paid jobs must run at least 3600 seconds and a shorter timeout returns
+// 400; extensions carry no minimum (sourceRef: @nosana/api 3.2.4 client-manager
+// schema, POST /jobs/list and POST /jobs/{address}/extend). The one-day ceiling
+// is gateway policy.
+export const MIN_RENT_MINUTES = 60;
+export const MIN_EXTEND_MINUTES = 1;
+export const MAX_RENT_MINUTES = 1440;
 
 export interface GatewayConfig {
-  // Simple x402 network format expected by X402ServerConfig
-  // (sourceRef: x402-solana dist X402ServerConfig.network).
-  readonly x402Network: "solana" | "solana-devnet";
-  readonly nosanaNetwork: NosanaNetwork;
+  readonly network: NetworkConstants;
   readonly treasuryAddress: string;
   readonly facilitatorUrl: string;
-  readonly nosanaApiKey: string | undefined;
+  readonly nosanaApiKey: string | null;
   readonly jwtSecret: string;
   readonly settlementDbPath: string;
-  // Token that guards GET /admin/ledger. When undefined the admin surface
-  // returns 404 and exposes nothing.
-  readonly adminToken: string | undefined;
-  // Credits float floor in USD cents: the gateway refuses a rental that would
-  // drop its Nosana balance below this. Default 0 (refuse only when it cannot
-  // cover the rental at all).
+  readonly adminToken: string | null;
   readonly minCreditsFloorCents: number;
-  // When true, rate limits key on the first x-forwarded-for entry instead of
-  // the socket address. Only correct behind a reverse proxy that sets the
-  // header; on a directly exposed gateway any client could spoof its bucket
-  // key, so the default is false.
   readonly trustProxy: boolean;
   readonly port: number;
 }
 
-export const loadGatewayConfig = (
-  environment: Record<string, string | undefined>,
-): Result<GatewayConfig> => {
+const BASE58_PUBKEY_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const MIN_JWT_SECRET_LENGTH = 32;
+const TRUE_VALUES = new Set(["1", "true"]);
+const FALSE_VALUES = new Set(["", "0", "false"]);
+
+export const loadGatewayConfig = (environment: Record<string, string | undefined>): Result<GatewayConfig> => {
   const networkName = environment.NOSANA_X402_NETWORK ?? "devnet";
   if (networkName !== "devnet" && networkName !== "mainnet") {
-    return err(
-      `NOSANA_X402_NETWORK must be "devnet" or "mainnet", got "${networkName}"`,
-    );
+    return err(`NOSANA_X402_NETWORK must be "devnet" or "mainnet", got "${networkName}"`);
   }
-
-  const treasuryAddress = environment.TREASURY_WALLET_ADDRESS;
-  if (!treasuryAddress) {
-    return err(
-      "TREASURY_WALLET_ADDRESS is required: the base58 pubkey that receives USDC payments",
-    );
-  }
+  const treasuryAddress = environment.TREASURY_WALLET_ADDRESS ?? "";
   if (!BASE58_PUBKEY_PATTERN.test(treasuryAddress)) {
-    return err(
-      "TREASURY_WALLET_ADDRESS is not a valid base58 Solana pubkey (32 to 44 base58 chars)",
-    );
+    return err("TREASURY_WALLET_ADDRESS is required: the base58 Solana pubkey that receives USDC");
   }
-
-  const jwtSecret = environment.JWT_SECRET;
-  if (!jwtSecret || jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
-    return err(
-      `JWT_SECRET is required and must be at least ${MIN_JWT_SECRET_LENGTH} characters (generate one with: openssl rand -hex 32)`,
-    );
+  const jwtSecret = environment.JWT_SECRET ?? "";
+  if (jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+    return err(`JWT_SECRET must be at least ${MIN_JWT_SECRET_LENGTH} characters (openssl rand -hex 32)`);
   }
-
-  const floorRaw = environment.MIN_CREDITS_FLOOR_CENTS;
-  // Number (not parseInt) so "1.5" is rejected rather than silently truncated
-  // to 1. A whole-cent floor is the only valid shape.
-  const minCreditsFloorCents = floorRaw === undefined ? 0 : Number(floorRaw);
+  const floorText = environment.MIN_CREDITS_FLOOR_CENTS || "0";
+  const minCreditsFloorCents = Number(floorText);
   if (!Number.isInteger(minCreditsFloorCents) || minCreditsFloorCents < 0) {
-    return err(
-      `MIN_CREDITS_FLOOR_CENTS must be a non-negative integer, got "${floorRaw}"`,
-    );
+    return err(`MIN_CREDITS_FLOOR_CENTS must be a non-negative integer, got "${floorText}"`);
   }
-
-  const trustProxyRaw = environment.TRUST_PROXY;
-  // Explicit allowlist instead of Boolean coercion so a typo ("ture") is a
-  // startup error, not a silently disabled proxy mode.
-  const TRUST_PROXY_ENABLED_VALUES = ["1", "true"];
-  const TRUST_PROXY_DISABLED_VALUES = [undefined, "", "0", "false"];
-  const trustProxy = TRUST_PROXY_ENABLED_VALUES.includes(trustProxyRaw ?? "");
-  if (!trustProxy && !TRUST_PROXY_DISABLED_VALUES.includes(trustProxyRaw)) {
-    return err(`TRUST_PROXY must be "1", "true", "0", or "false", got "${trustProxyRaw}"`);
+  const trustProxyText = environment.TRUST_PROXY ?? "";
+  if (!TRUE_VALUES.has(trustProxyText) && !FALSE_VALUES.has(trustProxyText)) {
+    return err(`TRUST_PROXY must be "1", "true", "0" or "false", got "${trustProxyText}"`);
   }
-
-  const portRaw = environment.PORT;
-  const port = portRaw === undefined ? DEFAULT_PORT : Number.parseInt(portRaw, 10);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return err(`PORT must be an integer between 1 and 65535, got "${portRaw}"`);
+  const portText = environment.PORT || "3000";
+  const port = Number(portText);
+  if (!/^\d+$/.test(portText) || port < 1 || port > 65535) {
+    return err(`PORT must be an integer between 1 and 65535, got "${portText}"`);
   }
-
+  const networkConstants = NETWORKS[networkName];
   return ok({
-    x402Network: networkName === "devnet" ? "solana-devnet" : "solana",
-    nosanaNetwork:
-      networkName === "devnet" ? NosanaNetwork.DEVNET : NosanaNetwork.MAINNET,
+    network: { ...networkConstants, solanaRpcUrl: environment.SOLANA_RPC_URL || networkConstants.solanaRpcUrl },
     treasuryAddress,
-    facilitatorUrl: environment.FACILITATOR_URL ?? DEFAULT_FACILITATOR_URL,
-    nosanaApiKey: environment.NOSANA_API_KEY || undefined,
+    facilitatorUrl: environment.FACILITATOR_URL || "https://facilitator.payai.network",
+    nosanaApiKey: environment.NOSANA_API_KEY || null,
     jwtSecret,
-    settlementDbPath: environment.SETTLEMENT_DB_PATH ?? DEFAULT_SETTLEMENT_DB_PATH,
-    adminToken: environment.ADMIN_TOKEN || undefined,
+    settlementDbPath: environment.SETTLEMENT_DB_PATH || "data/gateway.db",
+    adminToken: environment.ADMIN_TOKEN || null,
     minCreditsFloorCents,
-    trustProxy,
+    trustProxy: TRUE_VALUES.has(trustProxyText),
     port,
   });
 };

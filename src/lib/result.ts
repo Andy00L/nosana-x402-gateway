@@ -1,15 +1,13 @@
-// Errors-as-values helper used across the gateway: business logic returns a
-// discriminated Result instead of throwing (SKILL_GENERAL.md section 5).
-export type Result<ValueType, ReasonType = string> =
-  | { ok: true; value: ValueType }
-  | { ok: false; reason: ReasonType };
+export type Result<Value, Reason = string> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly reason: Reason };
 
-export const ok = <ValueType>(value: ValueType): { ok: true; value: ValueType } => ({
-  ok: true,
-  value,
-});
+export const ok = <Value>(value: Value): { readonly ok: true; readonly value: Value } => ({ ok: true, value });
 
-export const err = <ReasonType = string>(reason: ReasonType): { ok: false; reason: ReasonType } => ({
+export const err = <Reason>(reason: Reason): { readonly ok: false; readonly reason: Reason } => ({
   ok: false,
   reason,
 });
+
+export const describeError = (thrown: unknown): string =>
+  thrown instanceof Error ? thrown.message : String(thrown);

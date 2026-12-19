@@ -1,27 +1,35 @@
 {
   "name": "nosana-x402-gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "x402 payment gateway for Nosana GPU compute: POST /rent, pay USDC on Solana, get a running deployment",
   "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "bun run --watch src/index.ts",
-    "start": "bun run src/index.ts",
-    "demo:agent": "bun run scripts/agent-demo.ts",
+    "dev": "bun run --watch src/main.ts",
+    "build": "bun build src/main.ts --target=bun --minify --outfile dist/gateway.js",
+    "start": "bun dist/gateway.js",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "check": "tsc --noEmit && bun test",
+    "check:payment": "bun verification/check.ts",
+    "bench": "bun dev/bench.ts src/main.ts current",
+    "demo:agent": "bun run scripts/agent-demo.ts"
   },
   "dependencies": {
-    "@nosana/kit": "^2.7.0",
-    "bs58": "^6.0.0",
-    "hono": "^4.12.27",
-    "x402-solana": "^2.0.4"
+    "@nosana/ipfs": "3.0.0",
+    "@nosana/types": "3.2.4"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.14",
-    "@types/node": "^26.1.0",
-    "typescript": "^6.0.3"
+    "@nosana/endpoints": "3.2.4",
+    "@solana/web3.js": "1.98.4",
+    "@types/bun": "1.3.14",
+    "@types/node": "26.1.0",
+    "bs58": "6.0.0",
+    "fast-check": "5.0.1",
+    "hono": "4.12.27",
+    "typescript": "6.0.3",
+    "x402-solana": "2.0.4"
   },
   "overrides": {
     "uuid": "^11.1.1"
