@@ -12,20 +12,24 @@ mainnet with zero changes to Nosana's stack: rent (402 paid, tx `4nVCqPSq`),
 reach RUNNING, HTTP 200 from the job's service URL, extend (second payment, tx
 `2BJmQebi`), stop. Raw transcript:
 [evidence/2026-07-08-mainnet-signoff.txt](evidence/2026-07-08-mainnet-signoff.txt).
-The failure paths are equally exercised: replayed payments stop at 409, a
-settled payment whose provision fails is recorded as a refund owed with its tx
-(one such case on chain: tx `66rz5eLo`).
+The failure paths are equally exercised: a replayed payment returns the
+original receipt, a settled payment whose job post fails is recorded as a refund
+owed with its tx (one such case on chain: tx `66rz5eLo`). The gateway was
+rewritten on 2026-12-19; the rewrite has run against fake upstreams and a TLA+
+model of the payment flow, not yet on mainnet.
 
 ## Where the gateway touches Nosana today
 
-Four read or call surfaces, all public or API-key based, none modified:
+Five read or call surfaces, all public or API-key based, none modified. The
+gateway calls them over plain HTTP; it no longer depends on `@nosana/kit`.
 
 | Touchpoint | Call | Used for |
 | --- | --- | --- |
-| Markets API | `GET /api/markets` (kit `api.markets.list`) | live `usd_reward_per_hour` pricing |
-| On-chain markets | `client.jobs.markets()` (keyless RPC) | queue depth: idle hosts vs waiting jobs, disclosed before payment |
-| Credits API | `api.jobs.list / get / extend / stop` with a `nos_` key | provisioning and lifecycle; `ipfs.pin` first for the job definition |
-| Expose hash | `getJobExposedServices` from `@nosana/kit` | deriving each exposed port's `https://<hash>.node.k8s.prd.nos.ci` URL |
+| Markets API | `GET /markets/` on host-manager | live `usd_reward_per_hour` and `network_fee_percentage` |
+| On-chain markets | `getProgramAccounts` on the jobs program, sliced to 5 bytes per market | queue depth: idle hosts vs waiting jobs, disclosed before payment |
+| Credits API | `GET /credits/balance`, `POST /jobs/list`, `/jobs/{address}/extend`, `/jobs/{address}/stop` on client-manager with a `nos_` key and an `Idempotency-Key` | posting jobs (at least 3,600 s, Nosana's credit-job minimum) and their lifecycle, at most one job per payment; stops are retried under one key |
+| Indexer | `GET /jobs/{address}` | job state, start, timeout, definition and result CID for status, extend, results and the expiry sweep |
+| Expose hash | the derivation of `@nosana/endpoints` 3.2.4, reimplemented and differential-tested | each exposed port's `https://<hash>.node.k8s.prd.nos.ci` URL |
 
 Everything else (x402 handshake, settle-before-provision ordering, replay
 ledger, refund records, session JWTs, availability disclosure) lives in the
@@ -57,7 +61,10 @@ gateway and moves with it.
    `reward_per_second` is 1.1 on all 16 markets checked, matching
    `network_fee_percentage` of 10), yet the credits ledger reserved exactly
    the base rate for this gateway's test job. Which is intended for a
-   credits-rail renter? The gateway charges base until answered (ticket 1744).
+   credits-rail renter? Since 2026-12-19 the gateway charges base plus
+   `network_fee_percentage`, and logs each rental's quote next to the cost the
+   credits API reports, so the first rental shows whether the fee is charged
+   (ticket 1744).
 2. **Is the expose-hash derivation a contract?** The credits API returns no
    endpoint field, so the gateway derives service URLs with the same
    `getExposeIdHash(opIndex, port, jobAddress)` that nosana-cli uses,
@@ -73,8 +80,7 @@ no SDK anywhere.
 ## What was deliberately left out
 
 Automated refunds (records only: paying out from a hot wallet deserves its own
-security review), rate limiting on the unpaid quote path, and any multi-token
-support beyond USDC. Each is listed honestly in the README's
+security review) and any multi-token support beyond USDC. Each is listed honestly in the README's
 [What is real and what is not](../README.md#what-is-real-and-what-is-not).
 
 ## Contact

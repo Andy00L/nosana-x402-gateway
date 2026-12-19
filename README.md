@@ -8,7 +8,7 @@
   An HTTP 402 gateway that lets any AI agent rent Nosana GPU compute by paying
   USDC on Solana: no Nosana account, no NOS token, no Solana SDK on the agent
   side. It prices each job from Nosana's live market rate, settles the USDC on
-  chain, then provisions the GPU on Nosana credits.
+  chain, then posts the job on Nosana credits.
 </p>
 
 <p align="center">A working proposal for native x402 support in Nosana, proven on mainnet.</p>
@@ -17,31 +17,26 @@
   <img src="https://img.shields.io/badge/protocol-x402%20v2-6B4FA6" alt="protocol x402 v2">
   <img src="https://img.shields.io/badge/payments-USDC%20on%20Solana-9A5B13" alt="payments USDC on Solana">
   <img src="https://img.shields.io/badge/compute-Nosana%20credits%20API-25704F" alt="compute Nosana credits API">
-  <img src="https://img.shields.io/badge/runtime-Bun%20%2B%20Hono-1C1917" alt="runtime Bun and Hono">
-  <img src="https://img.shields.io/badge/tests-129%20passing-25704F" alt="129 tests passing">
+  <img src="https://img.shields.io/badge/runtime-Bun%201.4-1C1917" alt="runtime Bun 1.4">
+  <img src="https://img.shields.io/badge/payment%20flow-TLA%2B%20model%20checked-25704F" alt="payment flow TLA+ model checked">
   <img src="https://img.shields.io/badge/license-MIT-736E64" alt="license MIT">
 </p>
 
 <p align="center">
-  <img src="docs/assets/flow.svg" width="920" alt="Architecture: an AI agent pays USDC over HTTP to the x402 gateway (this repo), which prices the job from Nosana's live markets, settles the payment on Solana through the PayAI facilitator, and provisions the job on Nosana's existing credits API, which runs it on a GPU host.">
+  <img src="docs/assets/flow.svg" width="920" alt="Architecture: an AI agent pays USDC over HTTP to the x402 gateway (this repo), which prices the job from Nosana's live markets, settles the payment on Solana through the PayAI facilitator, and posts the job on Nosana's existing credits API, which runs it on a GPU host.">
 </p>
 
-The violet block is the only new piece: this repo. Everything in green already
-exists in Nosana and is untouched. The gateway reads Nosana's live markets,
-settles the agent's USDC on Solana through the PayAI facilitator, and posts the
-job on Nosana's credits API (`jobs.list`, `Bearer nos_` key). Nosana's other
-rail, the permissionless on-chain jobs program, wants NOS and a signing wallet;
-the credits rail is USD-denominated and takes an API key, which is why the
-gateway targets it. Settling those USDC payments straight into Nosana's own
-credit ledger, so no operator sits in the middle, is the endgame and the reason
-this is a proposal. What adopting it takes, path by path, is one page:
-[docs/INTEGRATION.md](docs/INTEGRATION.md).
+The violet block is this repo. Everything in green already exists in Nosana and
+is untouched. Nosana's on-chain jobs program wants NOS and a signing wallet; the
+credits API is USD-denominated and takes an API key, so the gateway posts jobs
+there. Settling USDC straight into Nosana's own credit ledger, with no operator
+in the middle, is the endgame: [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
-The whole loop, run end to end against Nosana mainnet with the mock agent in
+The whole loop, run against Nosana mainnet with the mock agent in
 [scripts/agent-demo.ts](scripts/agent-demo.ts):
 
 ```console
-$ bun run scripts/agent-demo.ts        # AGENT_X402_NETWORK=solana, market nvidia-3060
+$ bun run demo:agent        # AGENT_X402_NETWORK=solana, market nvidia-3060
 PASS    discover markets         46 markets, using "nvidia-3060"
 PASS    rent (pay 402)           deployment=2QBkNYeF... paid=0.003634 USD tx=4nVCqPSq...
 PASS    poll until running       RUNNING, endpoint=https://42YDVK63....node.k8s.prd.nos.ci
@@ -50,82 +45,42 @@ PASS    extend (pay 402)         new timeout=10 minutes tx=2BJmQebi...
 PASS    stop                     final status=COMPLETED
 ```
 
-An agent holding only USDC and speaking plain HTTP paid for a GPU, ran a web
-service on it, called that service over HTTPS, paid again to extend it, and
-stopped it. Links under [Live on Solana mainnet](#live-on-solana-mainnet).
+That run is from 2026-07-08, before the 2026-12-19 rewrite. Links under
+[Live on Solana mainnet](#live-on-solana-mainnet).
 
-## The problem
+## Quickstart
 
-An AI agent that needs a GPU today has two doors into Nosana, and both need a
-human. The on-chain door wants NOS, SOL, and the Solana SDK. The hosted door
-wants someone to register, buy credits with a card, and hand over an API key.
-Either way a person provisions identity and funding before the first job runs.
+Prerequisites: [Bun](https://bun.sh) 1.4 (built and tested on 1.4.3). No Nosana
+account is needed for quote-only mode.
 
-Agent treasuries hold USDC and speak plain HTTP. The x402 protocol closes that
-gap: the server quotes a price inside an HTTP 402, the client pays on chain, and
-the request retries with proof of payment. Nosana has no x402 surface today;
-this gateway is that surface, on Nosana's public SDK, with zero changes to their
-stack.
+```bash
+git clone https://github.com/Andy00L/nosana-x402-gateway
+cd nosana-x402-gateway
+bun install
+cp .env.example .env
+# Set TREASURY_WALLET_ADDRESS to a base58 pubkey you control, JWT_SECRET to
+# `openssl rand -hex 32`, and NOSANA_X402_NETWORK=mainnet to browse real markets.
+bun run dev
+```
 
-## What it does
+In another terminal:
 
-- **One paid endpoint.** `POST /rent` speaks x402 v2: with no `PAYMENT-SIGNATURE`
-  header it answers 402 with `PaymentRequirements` and a `PAYMENT-REQUIRED`
-  header; with one it verifies, settles, provisions, and returns the job. See
-  [src/routes/rent.ts](src/routes/rent.ts).
-- **Self-describing to an agent.** `GET /` returns the whole flow: both x402
-  headers, the ordered steps, and every endpoint. Each 402 carries a `hint` that
-  explains the challenge and names the header to resend, and each rent receipt
-  carries a `next` block. An agent orients from the responses, not the source.
-  See [src/lib/agentGuide.ts](src/lib/agentGuide.ts).
-- **An agent skill for the credits rail.** [skills/nosana-deploy](skills/nosana-deploy/SKILL.md)
-  teaches an AI agent to drive Nosana's credits REST API directly with its own
-  `nos_` key: verified premium market addresses, the four gotchas that each cost
-  a wasted paid run, and a stdlib-only Python driver. Nosana publishes no
-  official skill file today; this one fills the gap for operators, while the
-  gateway itself stays the keyless, pay-per-job path.
-- **Server-side pricing.** The quote is `usd_reward_per_hour` from the live
-  markets API, prorated per minute in integer micro-USD (BigInt ceiling
-  division, no floating point on money). Client-supplied prices do not exist.
-  See [src/lib/pricing.ts](src/lib/pricing.ts).
-- **Availability before payment.** The 402 and `GET /markets` carry a live
-  `availability` block read from each market's on-chain queue, so an agent knows
-  whether a host is idle now or it will wait before it pays. An opt-in
-  `require_available` flag refuses to charge for a queued market. See
-  [src/lib/availability.ts](src/lib/availability.ts).
-- **Settle before provision.** The facilitator settles the USDC before the job
-  is posted, because a GPU handout is irreversible and verify alone does not
-  prove finality. See [src/lib/paymentFlow.ts](src/lib/paymentFlow.ts).
-- **Credits-rail provisioning.** The job is pinned to IPFS, then posted with
-  `jobs.list` on the credits API; the operator's credits pay the host. See
-  [src/lib/provisioning.ts](src/lib/provisioning.ts).
-- **Service URLs derived, not asked for.** The credits API returns no endpoint
-  field, but the URL of every exposed port is deterministic (the expose-id hash
-  of op index, port, and job address, the same derivation nosana-cli uses). The
-  gateway derives it and returns it in `endpoints[]` on the receipt and status;
-  it answers once the job is RUNNING. See
-  [src/lib/serviceEndpoints.ts](src/lib/serviceEndpoints.ts).
-- **Replay protection.** A SQLite ledger keyed by the SHA-256 of the payment
-  header, with a UNIQUE constraint on the settled transaction signature; the
-  reservation insert is the atomic check-and-set. See
-  [src/lib/settlementStore.ts](src/lib/settlementStore.ts).
-- **Refund ledger.** A payment that settles but fails to provision is recorded
-  `provision_failed`; a ledger scan at startup and every 10 minutes prints each
-  refund owed with its tx, and flags any reservation stuck mid-settle (a crash
-  window where money may have moved unrecorded). `GET /admin/refunds` turns the
-  list into ready-to-run `spl-token transfer` commands, and marking a sent
-  refund closes the row; one refund tx can close only one row.
-- **Rate limiting.** `GET /markets` and every `POST /rent` share one
-  fixed-window budget per client address (60 requests a minute), payment header
-  or not: a header alone proves nothing until verify, so it buys no exemption.
-  See [src/lib/rateLimit.ts](src/lib/rateLimit.ts).
-- **Scoped sessions.** Each rental returns an HS256 JWT bound to one
-  `deployment_id`; lifecycle routes reject a session shown against another job.
-  See [src/lib/session.ts](src/lib/session.ts).
+```bash
+curl -s localhost:3000/markets
+curl -s -w "\nHTTP %{http_code}\n" -X POST localhost:3000/rent \
+  -H "content-type: application/json" \
+  -d '{"market":"nvidia-3060","duration_minutes":60,"job_definition":{"version":"0.1","type":"container","ops":[{"type":"container/run","id":"demo","args":{"image":"nginx"}}]}}'
+```
+
+The first call lists every market with its price per hour and queue. The second
+answers `HTTP 402` with a `PAYMENT-REQUIRED` header and a body whose
+`accepts[0].amount` is the price in USDC atomic units. Without `NOSANA_API_KEY`
+the gateway quotes but refuses every payment with 503 before any money moves.
+
+For production, `bun run build` writes one file, `dist/gateway.js`, that runs
+with `bun dist/gateway.js` and needs no `node_modules`.
 
 ## How it works
-
-The diagram above is the topology; this is the exact x402 handshake.
 
 ```mermaid
 sequenceDiagram
@@ -143,214 +98,189 @@ sequenceDiagram
     end
 
     Agent->>GW: POST /rent (market, minutes, job definition)
-    GW->>Nos: read live market rate and on-chain queue
-    GW-->>Agent: 402 (PaymentRequirements amount/payTo, availability, hint)
-    Agent->>Agent: sign USDC TransferChecked (partially signed)
+    GW-->>Agent: 402 from cached prices and queues (amount, payTo, availability, hint)
     Agent->>GW: POST /rent with PAYMENT-SIGNATURE header
-    GW->>Fac: verify payment
-    Fac-->>GW: isValid
-    GW->>GW: reserve payment key (anti-replay)
+    par checks before any money moves
+        GW->>Fac: verify payment
+        GW->>Nos: read credits balance
+        GW->>Nos: pin job definition to IPFS
+    end
+    GW->>GW: reserve payment key in SQLite (anti-replay)
     GW->>Fac: settle (USDC moves on Solana)
     Fac-->>GW: transaction signature
-    GW->>Nos: pin to IPFS, then jobs.list (charge credits)
-    Nos-->>GW: job address (QUEUED, a host picks it up)
-    GW-->>Agent: 200 (deployment id, session JWT, tx signature)
+    GW->>Nos: post job with Idempotency-Key, retried on 5xx
+    Nos-->>GW: job address
+    GW-->>Agent: 200 (deployment id, service URLs, session JWT, tx signature)
 ```
 
-Amber, the agent holding the USDC; violet, this gateway (the one new piece);
-neutral, settlement on Solana through the facilitator; green, Nosana's existing
-credits rail, untouched. Same color story as the architecture diagram above.
-
-The sequence above is the order; this is every field that crosses the wire, from
-the first request to the receipt:
+Field by field, the four messages look like this:
 
 <p align="center">
-  <img src="docs/assets/payment-schema.svg" width="900" alt="The x402 rent exchange field by field: the POST /rent request body (market, duration_minutes, job_definition); the 402 response with x402 PaymentRequirements (amount, payTo, asset, network), an availability block, and a hint; the paid retry carrying the PAYMENT-SIGNATURE header with a signed USDC transfer; and the 200 receipt with deployment_id, endpoints, a session JWT, the settlement tx, and next steps.">
+  <img src="docs/assets/payment-schema.svg" width="900" alt="The x402 rent exchange field by field: the POST /rent request body; the 402 response with x402 PaymentRequirements, an availability block and a hint; the paid retry carrying the PAYMENT-SIGNATURE header; and the 200 receipt with deployment_id, endpoints, a session JWT, the settlement tx, and next steps.">
 </p>
 
-The unhappy paths are where the design lives. A garbage or invalid payment is
-refused at verify, before any settle, with 402 and no money moved:
+- **Price.** Nosana's `usd_reward_per_hour` plus the market's `network_fee_percentage`, prorated per minute with one integer ceiling division in micro-USD. No floating point touches money. See [src/nosana/pricing.ts](src/nosana/pricing.ts).
+- **Rentals run 60 to 1,440 minutes.** Nosana refuses credit jobs under an hour (`@nosana/api` 3.2.4 schema), so a shorter rental is refused before any money moves. Extensions start at one minute.
+- **Quotes cost no upstream call.** Markets, queue depth, the facilitator's fee payer and the credits balance are cached, served stale while one shared refresh runs. See [src/lib/refreshingValue.ts](src/lib/refreshingValue.ts).
+- **Queue depth before payment.** Read from each market's on-chain account with a 5-byte slice per market (12.7 KB instead of 735 KB per read). See [src/nosana/chain.ts](src/nosana/chain.ts).
+- **Settle before posting the job.** A GPU handout cannot be taken back, so the USDC settles first. See [src/payment/checkout.ts](src/payment/checkout.ts).
+- **One job per payment.** Every job post carries an `Idempotency-Key` derived from the payment, so a retry after a lost answer returns the job that landed instead of posting a second one. See [src/nosana/api.ts](src/nosana/api.ts).
+- **Replays return the receipt.** The same paid request sent again, or eight copies at once, get the same deployment with one settle and one job.
+- **Service URLs.** The credits API returns no endpoint, so the gateway derives each exposed port's URL the way `@nosana/endpoints` 3.2.4 does. A differential test checks the two agree. See [src/nosana/endpoints.ts](src/nosana/endpoints.ts).
+- **Results.** Once the job ends, `GET /rent/:id` carries `result.url`, the job's output document on Nosana's IPFS gateway.
+- **Stops land.** A stop that Nosana answers 5xx or drops is sent again under one `Idempotency-Key`. Every 10 minutes the gateway stops its own jobs still running an hour past their timeout, so a job whose host died does not hold credits.
+- **Sessions.** Each rental returns an HS256 JWT bound to one deployment, expiring at rental start plus paid minutes plus one hour. See [src/payment/session.ts](src/payment/session.ts).
 
-```console
-$ curl -s -w "\nHTTP %{http_code}\n" -X POST localhost:3000/rent \
-    -H "PAYMENT-SIGNATURE: bm90LWEtcmVhbC1wYXltZW50" \
-    -H "content-type: application/json" \
-    -d '{"market":"nvidia-3060","duration_minutes":60,"job_definition":{...}}'
-{"error":"payment verification failed: unexpected_verify_error"}
-HTTP 402
-```
+### Every payment ends in one ledger state
 
-A settle that succeeds but a provision that fails marks the payment
-`provision_failed` and hands the tx back to the agent for refund. A facilitator
-transport failure returns 502, distinct from a payment rejection (402). A
-replayed header, or a second header carrying an already-settled tx, stops at 409
-before any fulfillment. A gateway with no API key refuses every payment with 503
-before verify, so money never moves toward capacity that is not there.
-
-### Every payment ends in exactly one ledger state
-
-The SQLite ledger drives all of the above: each payment key walks this machine
-once, and the colored states are the only places it can stop. See
-[src/lib/settlementStore.ts](src/lib/settlementStore.ts).
+TLC checked this chart against the model in
+[verification/payment/PaymentLifecycle.tla](verification/payment/PaymentLifecycle.tla),
+with concurrent copies of one payment, process crashes and restarts.
 
 ```mermaid
-flowchart TD
-    verify["facilitator verify"] -->|"invalid"| refused["402 refused"]
-    verify -->|"valid"| reserve["reserve payment key"]
-    reserve -->|"key already seen"| replay["409 replay blocked"]
-    reserve -->|"reserved"| capacity["credits cover the job?"]
-    capacity -->|"no: reservation released"| capacityRefused["503 refused"]
-    capacity -->|"yes"| settle["settle: USDC moves on Solana"]
-    settle -->|"facilitator refused"| rejected["settle_rejected"]
-    settle -->|"transport error or timeout"| unknown["settle_unknown: maybe owed"]
-    settle -->|"tx signature"| provision["pin to IPFS, post jobs.list"]
-    provision -->|"create failed"| owed["provision_failed: refund owed"]
-    provision -->|"job posted"| provisioned["provisioned: GPU delivered"]
-    owed -->|"operator sends the USDC back"| refunded["refunded: tx recorded"]
-    unknown -->|"reconciled on chain"| refunded
-
-    classDef noMoney fill:#efece3,stroke:#736e64,color:#1c1917
-    classDef moneyHeld fill:#f6ead6,stroke:#9a5b13,color:#1c1917
-    classDef delivered fill:#e3efe8,stroke:#25704f,color:#1c1917
-    classDef returned fill:#ebe6f4,stroke:#6b4fa6,color:#1c1917
-    class refused,replay,capacityRefused,rejected noMoney
-    class unknown,owed moneyHeld
-    class provisioned delivered
-    class refunded returned
+stateDiagram-v2
+  s0: No payment yet
+  s1: Payment reserved, settling
+  s2: Payment refused, no money moved
+  s3: Settle outcome unknown, reconcile on-chain
+  s4: Paid, job not confirmed yet
+  s5: Paid, job post failed, refund owed
+  s6: Refunded
+  s7: Paid, GPU job posted
+  [*] --> s0
+  s0 --> s1: the gateway reserves the payment header
+  s1 --> s2: the facilitator refuses the transfer
+  s1 --> s3: the facilitator answers 5xx or the connection drops
+  s1 --> s4: the facilitator settles the USDC transfer
+  s4 --> s7: Nosana confirms the job
+  s4 --> s5: Nosana refuses the job post
+  s3 --> s6: the operator sends the USDC back
+  s5 --> s6: the operator sends the USDC back
+  s1 --> s6: the operator refunds a stale reservation after checking the chain
+  s4 --> s6: the operator refunds after 24 h with no job on Nosana
+  classDef noMoney fill:#efece3,stroke:#736e64,color:#1c1917
+  classDef moneyHeld fill:#f6ead6,stroke:#9a5b13,color:#1c1917
+  classDef delivered fill:#e3efe8,stroke:#25704f,color:#1c1917
+  classDef returned fill:#ebe6f4,stroke:#6b4fa6,color:#1c1917
+  class s0,s2 noMoney
+  class s4,s5 moneyHeld
+  class s7 delivered
+  class s6 returned
 ```
 
-Neutral, no money moved; amber, money held and owed back; green, compute
-delivered; violet, money returned. The admin ledger proves the identity
-`usdc_in = credits_spent + custodial_float + refunded` to the atomic unit, and a
-reservation stuck mid-settle past 15 minutes is flagged for on-chain
-reconciliation instead of being forgotten.
+Neutral, no money moved; amber, money held; green, compute delivered; violet,
+money returned. The two uncolored states may or may not hold money: the gateway
+keeps them owed until the operator checks the chain. A payment stuck in
+"Paid, job not confirmed yet" is retried by a sweep every 60 s, under the same
+`Idempotency-Key`, for 24 hours.
 
-### API surface
+The model checks five rules in every order of steps: at most one job per
+payment, no job without a settled payment, money that may have moved is never
+recorded as refused, a payment whose job exists is never refunded, and a payment
+is refunded at most once. `bun run check:payment` runs the model, the code
+before the rewrite (where two rules break), six broken variants that each must
+break their rule, and the test suite, in about 12 seconds.
 
-| Route | Auth | Success | Distinct failures |
+## Performance and reliability
+
+Measured on 2026-12-19 by [dev/bench.ts](dev/bench.ts) against
+[dev/fakeUpstreams.ts](dev/fakeUpstreams.ts), which replays upstream latencies
+measured from the dev machine (settle, verify, job calls and pin are estimates).
+
+| Path | Before the rewrite | After | Upstream calls |
 | --- | --- | --- | --- |
-| `POST /rent` | x402 payment | 200 deployment, session, tx | 400 input, 402 payment, 404 market, 409 replay, 429 rate limit, 502 upstream, 503 capacity |
-| `GET /rent/:id` | session JWT | 200 status, timeout | 401 session, 502 lookup |
-| `POST /rent/:id/extend` | session JWT + x402 | 200 new timeout, session | as `POST /rent` plus 401 |
-| `POST /rent/:id/stop` | session JWT | 200 stopped | 401 session, 502 upstream |
-| `GET /` | none | 200 service and flow description | none |
-| `GET /markets` | none | 200 tiers with live rates and availability | 429 rate limit, 502 upstream |
+| Quote (`POST /rent`, unpaid) | 538 ms | 0.34 ms | 2.05 to 0 |
+| `GET /markets`, first call | 1006 ms | 601 ms | 2 to 0 |
+| Paid rent | 4300 ms | 3453 ms | 6.2 to 5.2 |
+| Paid extend | 4478 ms | 3772 ms | 7 to 5 |
+| Stop | 1306 ms | 1002 ms | 2 to 1 |
+| Startup, source | 564 ms | 123 ms | |
+| Memory after start, bundle | 39.5 MB | 31.3 MB | |
+| Peak memory, bundle | 76 MB | 40.4 MB | |
+| Bundle size | 598 KB | 387 KB | |
+
+The paid paths wait on upstreams: a paid rent's critical path of upstream calls
+(credits read 425 ms, settle 1000 ms, job post 2000 ms) is 3,425 ms of its 3,453 ms.
+
+Bugs the rewrite fixed, each with a test or a model counterexample:
+
+- A rental under 60 minutes took the agent's USDC, then Nosana refused the job: credit jobs need a timeout of at least 3,600 s. Every such rental left a refund owed.
+- A facilitator 5xx or dropped connection during settle was recorded as "refused, no money moved", because `x402-solana` 2.0.4 reports both as `success: false`. A transfer that landed was never owed back.
+- A job post whose answer was lost marked the payment "refund owed" while the job ran: the agent could get the GPU and the refund.
+- Job posts carried no `Idempotency-Key`, so a retry could post a second job.
+- `x402-solana` 2.0.4 picks the mainnet fee payer on devnet.
+- The session expiry drifted after the second extend.
+- Paying to extend a job that had already ended was recorded as delivered.
+- The settle timeout (60 s) was shorter than PayAI's settle budget (100 s).
+- A deploy's SIGTERM killed payments mid-settle; the gateway now finishes in-flight requests first.
+
+## API
+
+| Route | Auth | Success | Failures |
+| --- | --- | --- | --- |
+| `POST /rent` | x402 payment | 200 deployment, endpoints, session, tx | 400 input, 402 payment, 404 market, 409 replay or ended, 429 rate limit, 502 upstream, 503 credits |
+| `GET /rent/:id` | session JWT | 200 status, endpoints, timeout, result once ended | 401 session, 502 lookup |
+| `POST /rent/:id/extend` | session JWT and x402 | 200 new timeout, new session | as `POST /rent`, plus 401 |
+| `POST /rent/:id/stop` | session JWT | 200 `STOPPED` with Nosana's outcome | 401 session, 502 upstream |
+| `GET /markets` | none | 200 markets with price, fee and availability | 429 rate limit, 502 upstream |
+| `GET /` | none | 200 the flow in words, for an agent | none |
 | `GET /health` | none | 200 | none |
+| `GET /admin/ledger`, `GET /admin/refunds`, `POST /admin/refunds/:key/mark-refunded` | `x-admin-token` | reconciliation, refund worklist with `spl-token` commands, refund record | 401, 404 when `ADMIN_TOKEN` is unset |
 
 ## Live on Solana mainnet
 
-The full rent, run, call the service, extend, stop loop, executed end to end on
-2026-07-08 (first signed off 2026-07-06, re-run after wiring the derived
-service URLs):
+The full rent, run, call the service, extend, stop loop ran on 2026-07-08, before
+the rewrite and before Nosana's one-hour minimum for credit jobs:
 
 | Step | Result | Proof |
 | --- | --- | --- |
 | Rent, pay 402 | 0.003634 USDC settled | tx [4nVCqPSq](https://solscan.io/tx/4nVCqPSq28qcVcbBCYEK84DfKThMdy5JGeofW9r3dMrDprLjS8j6NQBtabR3GewiXtRMpttKUtrHeYJwubTPJ3TE) |
-| Provision on credits | job posted, reached RUNNING | job [2QBkNYeF](https://solscan.io/account/2QBkNYeFY7wrfai5M7Wassy3mymTokFZTuAPiFCkU175) |
-| Call the rented service | HTTP 200 from the derived URL | endpoint `https://42YDVK63cc1kb2PBQ2NFPzEdFGiyqtaG4z29J1Kybsru.node.k8s.prd.nos.ci` |
-| Extend, 2nd payment | timeout 5 to 10 minutes | tx [2BJmQebi](https://solscan.io/tx/2BJmQebiZ6Snk6dzbycDva2yawh6RFxapimirc5nqyPJHsyfhFSr1H6w4FNFjf8qbRdPAf9mZU3eEGirHF4zQFVw) |
+| Post the job on credits | job posted, reached RUNNING | job [2QBkNYeF](https://solscan.io/account/2QBkNYeFY7wrfai5M7Wassy3mymTokFZTuAPiFCkU175) |
+| Call the rented service | HTTP 200 from the derived URL | `https://42YDVK63cc1kb2PBQ2NFPzEdFGiyqtaG4z29J1Kybsru.node.k8s.prd.nos.ci` |
+| Extend, second payment | timeout 5 to 10 minutes | tx [2BJmQebi](https://solscan.io/tx/2BJmQebiZ6Snk6dzbycDva2yawh6RFxapimirc5nqyPJHsyfhFSr1H6w4FNFjf8qbRdPAf9mZU3eEGirHF4zQFVw) |
 | Stop | final status COMPLETED | [full run transcript](docs/evidence/2026-07-08-mainnet-signoff.txt) |
 
-`GET /markets` on mainnet returns 46 priced tiers (a 47th lists no price and is
-skipped), each with the queue read from chain.
-At capture time `nvidia-5070` had 25 idle hosts (a paid job starts at once) and
-`nvidia-4070` had 297 jobs queued (a paid job waits): exactly the difference the
-`availability` block tells the agent before it pays.
-
-The strongest evidence is a negative one. Payment
-[66rz5eLo](https://solscan.io/tx/66rz5eLoQb1viiX1t8LHKcRyRGqZYb6nfyMuAvi3U92L6AfNRskYMcLS7M35XRxEhBUMtmmk5p6soxALpGt7Ehg6)
-settled on chain but its provision failed; the gateway did not pretend it
-succeeded. It returned 502 with the signature and recorded a refund owed. A
-system that can say "you paid and I could not deliver" is one you can trust with
-the happy path.
-
-## Reproduce it
-
-Prerequisites: [Bun](https://bun.sh) 1.3 or later (built and tested on 1.3.14).
-No Nosana account is needed for quote-only mode.
-
-```bash
-git clone https://github.com/Andy00L/nosana-x402-gateway
-cd nosana-x402-gateway
-bun install
-cp .env.example .env
-# Set TREASURY_WALLET_ADDRESS to a base58 pubkey you control, JWT_SECRET to
-# `openssl rand -hex 32`, and NOSANA_X402_NETWORK=mainnet to browse real markets
-# (quote-only: no funds move without a payment).
-bun run dev
-```
-
-Then, in another terminal:
-
-```bash
-curl -s localhost:3000/markets
-curl -s -w "\nHTTP %{http_code}\n" -X POST localhost:3000/rent \
-  -H "content-type: application/json" \
-  -d '{"market":"nvidia-3060","duration_minutes":60,"job_definition":{"version":"0.1","type":"container","ops":[{"type":"container/run","id":"demo","args":{"image":"nginx"}}]}}'
-```
-
-The first call returns the live market list with an `availability` field per
-tier; the second returns `HTTP 402` with a body starting `{"x402Version":2` and
-an `amount` matching the market rate. `bun run typecheck` exits 0 on a clean
-clone, and `bun test` runs 129 unit tests. Every command here was run against this
-revision.
+Payment [66rz5eLo](https://solscan.io/tx/66rz5eLoQb1viiX1t8LHKcRyRGqZYb6nfyMuAvi3U92L6AfNRskYMcLS7M35XRxEhBUMtmmk5p6soxALpGt7Ehg6)
+settled but its job post failed. The gateway answered 502 with the signature and
+recorded a refund owed.
 
 ## What is real and what is not
 
-- **The money-moving loop is signed off on mainnet.** Rent, run, extend, and
-  stop all ran with real USDC and credits (transactions above). The rest below
-  is stated plainly.
-- **Service URLs rest on an undocumented derivation.** The credits API returns
-  no endpoint field, so the gateway derives each exposed port's URL with the
-  expose-id hash nosana-cli uses internally. It is verified working on mainnet
-  (HTTP 200 above), but it is not a documented contract; whether it is stable
-  is a question open with the Nosana team. Batch results still come back by job
-  id through IPFS.
-- **Refunds are recorded and tooled, not automated.** The ledger scan (startup
-  and every 10 minutes) names every refund owed, and `GET /admin/refunds`
-  emits a ready-to-run `spl-token transfer` command per refund plus a route to
-  record the sent tx. The signing step stays with the operator: fully automated
-  refunds need the treasury hot wallet online and a security review first. One
-  refund of 0.000727 USDC is outstanding.
-- **The renter fee is measured but unconfirmed.** On the on-chain rail, job
-  accounts price at 1.1x the base rate (`job_price_per_second` over
-  `reward_per_second` is 1.1 on all 16 markets checked, matching
-  `network_fee_percentage` of 10), yet the credits ledger reserved exactly the
-  base rate for this gateway's test job. The two rails disagree, so the gateway
-  charges the base rate until the Nosana team confirms which is intended
-  (asked, ticket 1744).
-- **Quote-only mode oversells.** Without `NOSANA_API_KEY` the gateway quotes
-  what it cannot fulfill, for local dev; every payment is refused with 503 first.
-- **Rate limiting is per-address and in-memory.** The quote and rent surface is
-  capped at 60 requests a minute per client address; a restart resets the
-  windows and a distributed scraper with many addresses is out of scope for v1.
-  Set `TRUST_PROXY=1` behind a reverse proxy or every client shares the proxy's
-  budget.
-- **The trust model is custodial for v1.** The operator's wallet receives the
-  USDC and the operator's credits pay for compute. Settling x402 straight into
-  Nosana's credit ledger is the upstream goal and needs their backend.
+- **The rewrite has not run on mainnet yet.** Every path above ran against the fake upstreams, with the real gateway process and ledger. The next mainnet rental is the first.
+- **The 10% network fee is charged but unconfirmed for credit jobs.** Every market lists `network_fee_percentage` 10, and `@nosana/kit` added support for the jobs program's network fee on 2026-11-19. On 2026-07-08 the credits ledger reserved only the base rate. Each rental logs the quoted price next to the cost Nosana reports, so the first one settles the question.
+- **Service URLs rest on an undocumented derivation.** It matches `@nosana/endpoints` 3.2.4 and worked on mainnet, but Nosana does not document it as a contract.
+- **Refunds are recorded and tooled, not automated.** `GET /admin/refunds` gives a ready `spl-token transfer` command per refund; the operator signs. A settled payment becomes refundable only after its 24-hour retry window, once the operator confirms no job exists on Nosana.
+- **Rate limiting is per address and in memory:** 60 requests a minute, reset by a restart. Set `TRUST_PROXY=1` behind a reverse proxy.
+- **The trust model is custodial.** The operator's wallet receives the USDC and the operator's credits pay for compute.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `bun run dev` | run the gateway from source, restarting on change |
+| `bun run build`, then `bun run start` | bundle to `dist/gateway.js` and run it |
+| `bun run check` | typecheck and run the 55 tests |
+| `TLA2TOOLS=<path to tla2tools.jar> bun run check:payment` | model-check the payment flow and run the tests |
+| `bun run bench` | measure every path against the fake upstreams |
+| `bun run demo:agent` | the mock x402 agent; spends real USDC when `AGENT_WALLET_SECRET` is set |
 
 ## Repository layout
 
 ```
 src/
-  index.ts       entry point: config, wiring, on-chain availability adapter, refund scan
-  config.ts      environment validation, crash early on bad config
-  lib/           pricing, markets, availability, x402 wrappers, payment gauntlet,
-                 settlement store, sessions, credits provisioning, agent guide,
-                 timeouts, rate limiting, refund scan
-  routes/        rent (quote, pay, lifecycle), markets discovery, admin ledger
-                 and refund tooling
-  *.test.ts      unit tests colocated with the modules they cover
-scripts/         agent-demo.ts, the mock x402 agent for the mainnet sign-off
-skills/
-  nosana-deploy/ agent skill for Nosana's credits REST API (SKILL.md plus a
-                 stdlib-only Python driver); needs a nos_ key, unlike the gateway
-docs/
-  INTEGRATION.md what adopting this natively takes, path by path
-  assets/        the icon, the architecture diagram, the payment schema
-  evidence/      raw transcripts of the mainnet sign-off runs
-.env.example     every environment variable, documented
+  main.ts          entry: config, start, cache warm-up, 60 s ledger sweep, graceful stop
+  gateway.ts       wires the services into Bun.serve
+  config.ts        environment and network constants, refused at startup when wrong
+  http/            routes, admin routes, rate limiter, agent guide text
+  payment/         checkout, SQLite ledger, facilitator client, session JWT
+  nosana/          credits API client, pricing, on-chain queues, service URLs
+  lib/             Result type, fetch with timeout, cached values, base58
+test/              unit, property and end-to-end tests against the fake upstreams
+verification/      TLA+ model of the payment flow and its check script
+dev/               fake upstreams, fetch redirect preload, benchmark
+scripts/           agent-demo.ts, the mock x402 agent for the mainnet sign-off
+skills/            nosana-deploy, an agent skill for Nosana's credits REST API
+docs/              INTEGRATION.md, diagrams, mainnet evidence
 ```
 
 ## License
