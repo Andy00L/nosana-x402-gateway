@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 760" width="1240" height="760" role="img" aria-label="Benchmarks and verification summary for nosana-x402-gateway 0.3.0 in Rust: 8.8 MB peak RSS (4.4x less than Bun, 8.6x less than Hono), 6.9 MB single binary with zero runtime dependencies, 340 ms faster paid extend, 1.80x faster warm GET /markets, 4 TLA+ models with 9 mutants, 7 Kani MIR proofs, and 66 automated tests.">
+  <defs>
+    <radialGradient id="bGlow" cx="28%" cy="6%" r="92%">
+      <stop offset="0%" stop-color="#9a5b13" stop-opacity="0.05"/>
+      <stop offset="58%" stop-color="#9a5b13" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bVign" cx="50%" cy="50%" r="75%">
+      <stop offset="62%" stop-color="#1c1917" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#1c1917" stop-opacity="0.05"/>
+    </radialGradient>
+    <filter id="bCard" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1c1917" flood-opacity="0.09"/>
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#1c1917" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      .serif { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; }
+      .sans  { font-family: ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono  { font-family: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, monospace; }
+      .eyebrow { fill: #736e64; letter-spacing: 2.2px; }
+      .ink { fill: #1c1917; }
+      .sub { fill: #57534e; }
+      .faint { fill: #736e64; }
+      .green { fill: #25704f; }
+      .blue { fill: #1b64be; }
+      .amber { fill: #9a5b13; }
+      .red { fill: #b43c3c; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="760" fill="#f4f1e9"/>
+  <rect width="1240" height="760" fill="url(#bGlow)"/>
+  <rect width="1240" height="760" fill="url(#bVign)"/>
+
+  <!-- Header -->
+  <text class="mono eyebrow" x="56" y="64" font-size="12.5">NOSANA-X402-GATEWAY / BENCHMARKS &amp; VERIFICATION (RUST 0.3.0)</text>
+  <text class="serif ink" x="55" y="106" font-size="30" font-weight="600">Three generations: memory, critical path, and formal proofs</text>
+  <text class="sans sub" x="56" y="132" font-size="14.5">5 alternating A/B runs per side at latencyScale=1 against fakeUpstreams.ts, zero errors across all 10 runs.</text>
+  <line x1="56" y1="152" x2="1184" y2="152" stroke="#1c1917" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- 4 KPI Cards -->
+  <g filter="url(#bCard)">
+    <rect x="56" y="174" width="268" height="114" rx="14" fill="#fbfaf5" stroke="#1c1917" stroke-opacity="0.09"/>
+    <rect x="342" y="174" width="268" height="114" rx="14" fill="#fbfaf5" stroke="#1c1917" stroke-opacity="0.09"/>
+    <rect x="628" y="174" width="268" height="114" rx="14" fill="#fbfaf5" stroke="#1c1917" stroke-opacity="0.09"/>
+    <rect x="914" y="174" width="270" height="114" rx="14" fill="#fbfaf5" stroke="#25704f" stroke-opacity="0.30"/>
+  </g>
+
+  <text class="sans faint" x="78" y="202" font-size="13">Peak memory (RSS)</text>
+  <text class="sans ink" x="78" y="238" font-size="30" font-weight="700">8.8 MB</text>
+  <text class="sans sub" x="78" y="266" font-size="13"><tspan class="green" font-weight="600">4.4x less</tspan> than Bun (39.1 MB)</text>
+
+  <text class="sans faint" x="364" y="202" font-size="13">Runtime footprint</text>
+  <text class="sans ink" x="364" y="238" font-size="30" font-weight="700">6.9 MB</text>
+  <text class="sans sub" x="364" y="266" font-size="13"><tspan class="green" font-weight="600">0 runtime deps</tspan> (was 156 MB)</text>
+
+  <text class="sans faint" x="650" y="202" font-size="13">Paid extend latency</text>
+  <text class="sans ink" x="650" y="238" font-size="30" font-weight="700">3.46 s</text>
+  <text class="sans sub" x="650" y="266" font-size="13"><tspan class="green" font-weight="600">340 ms faster</tspan> (parallel getJob)</text>
+
+  <text class="sans faint" x="936" y="202" font-size="13">Formal &amp; test suite</text>
+  <text class="sans green" x="936" y="238" font-size="30" font-weight="700">100% pass</text>
+  <text class="sans sub" x="936" y="266" font-size="13">4 TLA+, 9 mutants, 7 Kani, 66 tests</text>
+
+  <!-- Left Panel: Memory RSS -->
+  <g filter="url(#bCard)">
+    <rect x="56" y="310" width="554" height="278" rx="14" fill="#fbfaf5" stroke="#1c1917" stroke-opacity="0.09"/>
+  </g>
+  <text class="sans ink" x="80" y="344" font-size="17" font-weight="600">Process memory across three generations</text>
+  <text class="sans faint" x="80" y="366" font-size="12.5">Median RSS in MB (Hono b878349, Bun 4521448, Rust 8dd1799)</text>
+
+  <!-- Legend Memory -->
+  <rect x="80" y="382" width="11" height="11" rx="2.5" fill="#9c958a"/>
+  <text class="sans sub" x="97" y="392" font-size="12">Hono/TS</text>
+  <rect x="174" y="382" width="11" height="11" rx="2.5" fill="#1b64be"/>
+  <text class="sans sub" x="191" y="392" font-size="12">Bun 4521448</text>
+  <rect x="296" y="382" width="11" height="11" rx="2.5" fill="#25704f"/>
+  <text class="sans sub" x="313" y="392" font-size="12">Rust 8dd1799</text>
+
+  <!-- Gridlines Memory (x=184 to x=536 => width=352 for 80 MB => 4.4 px/MB) -->
+  <g stroke="#1c1917" stroke-opacity="0.08" stroke-width="1">
+    <line x1="184" y1="408" x2="184" y2="546"/>
+    <line x1="272" y1="408" x2="272" y2="546"/>
+    <line x1="360" y1="408" x2="360" y2="546"/>
+    <line x1="448" y1="408" x2="448" y2="546"/>
+    <line x1="536" y1="408" x2="536" y2="546"/>
+  </g>
+  <g class="mono faint" font-size="11" text-anchor="middle">
+    <text x="184" y="566">0 MB</text>
+    <text x="272" y="566">20 MB</text>
+    <text x="360" y="566">40 MB</text>
+    <text x="448" y="566">60 MB</text>
+    <text x="536" y="566">80 MB</text>
+  </g>
+
+  <!-- Startup RSS group -->
+  <text class="sans ink" x="80" y="446" font-size="13.5" font-weight="600">Startup RSS</text>
+  <rect x="184" y="414" width="173.8" height="16" rx="4" fill="#9c958a"/>
+  <text class="mono sub" x="365" y="427" font-size="12">39.5 MB</text>
+  <rect x="184" y="434" width="136.9" height="16" rx="4" fill="#1b64be"/>
+  <text class="mono sub" x="328" y="447" font-size="12">31.1 MB</text>
+  <rect x="184" y="454" width="36.5" height="16" rx="4" fill="#25704f"/>
+  <text class="mono green" x="228" y="467" font-size="12" font-weight="700">8.3 MB</text>
+
+  <!-- Peak RSS group -->
+  <text class="sans ink" x="80" y="514" font-size="13.5" font-weight="600">Peak RSS</text>
+  <rect x="184" y="484" width="334.4" height="16" rx="4" fill="#9c958a"/>
+  <text class="mono sub" x="526" y="497" font-size="12">76.0 MB</text>
+  <rect x="184" y="504" width="171.9" height="16" rx="4" fill="#1b64be"/>
+  <text class="mono sub" x="363" y="517" font-size="12">39.1 MB</text>
+  <rect x="184" y="524" width="38.7" height="16" rx="4" fill="#25704f"/>
+  <text class="mono green" x="230" y="537" font-size="12" font-weight="700">8.8 MB (4.4x less)</text>
+
+  <!-- Right Panel: Paid Critical Path + Warm Reads -->
+  <g filter="url(#bCard)">
+    <rect x="628" y="310" width="556" height="278" rx="14" fill="#fbfaf5" stroke="#1c1917" stroke-opacity="0.09"/>
+  </g>
+  <text class="sans ink" x="652" y="344" font-size="17" font-weight="600">Paid critical path &amp; warm read speedups</text>
+  <text class="sans faint" x="652" y="366" font-size="12.5">Parallelizing getJob cuts 340 ms; warm /markets is 1.80x faster (0.37 ms)</text>
+
+  <!-- Legend Waterfall -->
+  <rect x="652" y="382" width="11" height="11" rx="2.5" fill="#b43c3c"/>
+  <text class="sans sub" x="669" y="392" font-size="12">Serial getJob</text>
+  <rect x="762" y="382" width="11" height="11" rx="2.5" fill="#25704f"/>
+  <text class="sans sub" x="779" y="392" font-size="12">Parallel checks</text>
+  <rect x="886" y="382" width="11" height="11" rx="2.5" fill="#9a5b13"/>
+  <text class="sans sub" x="903" y="392" font-size="12">Settle 1.0s</text>
+  <rect x="984" y="382" width="11" height="11" rx="2.5" fill="#1b64be"/>
+  <text class="sans sub" x="1001" y="392" font-size="12">Job post 2.0s</text>
+
+  <!-- Gridlines Waterfall (x=764 to x=1092 => width=328 for 4000ms => 0.082 px/ms) -->
+  <g stroke="#1c1917" stroke-opacity="0.08" stroke-width="1">
+    <line x1="764" y1="408" x2="764" y2="546"/>
+    <line x1="846" y1="408" x2="846" y2="546"/>
+    <line x1="928" y1="408" x2="928" y2="546"/>
+    <line x1="1010" y1="408" x2="1010" y2="546"/>
+    <line x1="1092" y1="408" x2="1092" y2="546"/>
+  </g>
+  <g class="mono faint" font-size="11" text-anchor="middle">
+    <text x="764" y="566">0 s</text>
+    <text x="846" y="566">1 s</text>
+    <text x="928" y="566">2 s</text>
+    <text x="1010" y="566">3 s</text>
+    <text x="1092" y="566">4 s</text>
+  </g>
+
+  <!-- Extend (Bun): 300 + 425 + 1000 + 2000 + 73 = 3798ms -->
+  <text class="sans sub" x="652" y="434" font-size="13">Extend (Bun)</text>
+  <rect x="764" y="418" width="23.6" height="22" rx="3" fill="#b43c3c"/>
+  <rect x="788.6" y="418" width="33.9" height="22" rx="3" fill="#25704f"/>
+  <rect x="823.5" y="418" width="81" height="22" rx="3" fill="#9a5b13"/>
+  <rect x="905.5" y="418" width="163" height="22" rx="3" fill="#1b64be"/>
+  <rect x="1069.5" y="418" width="6" height="22" rx="2" fill="#9c958a"/>
+  <text class="mono sub" x="1084" y="434" font-size="12">3.80 s</text>
+
+  <!-- Extend (Rust): 425 + 1000 + 2000 + 33 = 3458ms -->
+  <text class="sans ink" x="652" y="480" font-size="13" font-weight="600">Extend (Rust)</text>
+  <rect x="764" y="464" width="33.9" height="22" rx="3" fill="#25704f"/>
+  <rect x="798.9" y="464" width="81" height="22" rx="3" fill="#9a5b13"/>
+  <rect x="880.9" y="464" width="163" height="22" rx="3" fill="#1b64be"/>
+  <rect x="1044.9" y="464" width="2.7" height="22" rx="1.5" fill="#9c958a"/>
+  <text class="mono green" x="1056" y="476" font-size="12" font-weight="700">3.46 s</text>
+  <text class="mono green" x="1056" y="490" font-size="11" font-weight="600">-340 ms</text>
+
+  <!-- Rent (Rust): 425 + 1000 + 2000 + 67 = 3492ms -->
+  <text class="sans ink" x="652" y="526" font-size="13" font-weight="600">Rent (Rust)</text>
+  <rect x="764" y="510" width="33.9" height="22" rx="3" fill="#25704f"/>
+  <rect x="798.9" y="510" width="81" height="22" rx="3" fill="#9a5b13"/>
+  <rect x="880.9" y="510" width="163" height="22" rx="3" fill="#1b64be"/>
+  <rect x="1044.9" y="510" width="5.5" height="22" rx="2" fill="#9c958a"/>
+  <text class="mono sub" x="1056" y="522" font-size="12">3.49 s</text>
+  <text class="mono faint" x="1056" y="536" font-size="11">4.4 calls</text>
+
+  <!-- Bottom Formal Verification Strip -->
+  <g filter="url(#bCard)">
+    <rect x="56" y="610" width="1128" height="104" rx="14" fill="#fbfaf5" stroke="#25704f" stroke-opacity="0.26"/>
+  </g>
+  <rect x="56" y="610" width="6" height="104" rx="3" fill="#25704f"/>
+  <text class="sans ink" x="84" y="640" font-size="15.5" font-weight="600">Formal verification and bug closure (13 proven regressions closed)</text>
+
+  <text class="mono green" x="84" y="668" font-size="13" font-weight="700">4 TLA+ models + 9 mutants</text>
+  <text class="sans sub" x="84" y="690" font-size="12">Payment, Credits, Session, Shutdown (31/31)</text>
+
+  <text class="mono green" x="464" y="668" font-size="13" font-weight="700">7 Kani 0.68 MIR proofs</text>
+  <text class="sans sub" x="464" y="690" font-size="12">Pricing, cents, GCRA, FSM, conservation, queue</text>
+
+  <text class="mono green" x="854" y="668" font-size="13" font-weight="700">66 tests + live verify</text>
+  <text class="sans sub" x="854" y="690" font-size="12">25 Rust proptests + 41 Bun E2E &amp; parity</text>
+
+  <text class="sans faint" x="56" y="742" font-size="11.5">Measured 2026-12-20 on WSL2 (8 cores, load average 6.5 to 10.2). Warm reads: GET /health 0.29 ms (1.27x), GET /markets 0.37 ms (1.80x), POST /rent 402 quote 0.45 ms (1.59x).</text>
+</svg>

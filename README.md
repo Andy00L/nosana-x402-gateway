@@ -207,6 +207,10 @@ stateDiagram-v2
 
 ## Performance and reliability
 
+<p align="center">
+  <img src="docs/assets/benchmarks.svg" width="920" alt="Benchmarks and verification summary: Rust binary 0.3.0 uses 8.8 MB peak RSS (4.4x less than Bun, 8.6x less than Hono), ships as a 6.9 MB binary with zero runtime dependencies, cuts 340 ms off paid extend, speeds up warm GET /markets 1.80x, and passes 4 TLA+ models with 9 mutants, 7 Kani MIR proofs, and 66 automated tests.">
+</p>
+
 Measured on 2026-12-20 on WSL2 (8 cores, busy host at load average 6.5 to 10.2)
 by 5 alternating A/B runs per side of [dev/bench.ts](dev/bench.ts) against
 [dev/fakeUpstreams.ts](dev/fakeUpstreams.ts) with zero errors across all 10 runs.

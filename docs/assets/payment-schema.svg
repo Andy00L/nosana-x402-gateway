@@ -79,13 +79,13 @@
   <text class="mono" x="98" y="434" font-size="15"><tspan class="jpun">{</tspan></text>
   <text class="mono" x="98" y="459" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"x402Version"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">2</tspan><tspan class="jpun">,</tspan></text>
   <text class="mono" x="98" y="484" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"accepts"</tspan><tspan class="jpun">: [ {</tspan></text>
-  <text class="mono" x="98" y="509" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"scheme"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"exact"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"amount"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"43600"</tspan><tspan class="jpun">,</tspan></text>
-  <text class="mono jnote" x="660" y="509" font-size="12.5">&#8592; USDC atomic units (6 decimals) = $0.0436 total</text>
+  <text class="mono" x="98" y="509" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"scheme"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"exact"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"amount"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"47960"</tspan><tspan class="jpun">,</tspan></text>
+  <text class="mono jnote" x="640" y="509" font-size="12.5">&#8592; USDC atomic (6 dec) = $0.04796 (+10%)</text>
   <text class="mono" x="98" y="534" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"asset"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"EPjFW&#8230;yTDt1v"</tspan><tspan class="jpun">,</tspan></text>
-  <text class="mono jnote" x="660" y="534" font-size="12.5">&#8592; the USDC mint</text>
+  <text class="mono jnote" x="640" y="534" font-size="12.5">&#8592; the USDC mint</text>
   <text class="mono" x="98" y="559" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"payTo"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"7BF8&#8230;jw7ABLw"</tspan><tspan class="jpun">,</tspan></text>
-  <text class="mono jnote" x="660" y="559" font-size="12.5">&#8592; the gateway treasury</text>
-  <text class="mono" x="98" y="584" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"network"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"solana"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"maxTimeoutSeconds"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">300</tspan><tspan class="jpun"> } ],</tspan></text>
+  <text class="mono jnote" x="640" y="559" font-size="12.5">&#8592; the gateway treasury</text>
+  <text class="mono" x="98" y="584" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"network"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"solana:5eykt4Us&#8230;vdp"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"maxTimeoutSeconds"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">300</tspan><tspan class="jpun"> } ],</tspan></text>
   <text class="mono" x="98" y="609" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"availability"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"status"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"nodes_available"</tspan><tspan class="jpun">,</tspan></text>
   <text class="mono" x="98" y="634" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"nodes_available"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">7</tspan><tspan class="jpun"> },</tspan></text>
   <text class="mono jnote" x="660" y="634" font-size="12.5">&#8592; a host is idle: a paid job starts at once</text>
@@ -107,13 +107,13 @@
   <!-- json -->
   <text class="mono jnote" x="98" y="832" font-size="13">the identical body from step 1, now carrying the payment header:</text>
   <text class="mono" x="98" y="862" font-size="15"><tspan class="jkey" fill="#6b4fa6">PAYMENT-SIGNATURE</tspan><tspan class="jpun">: </tspan><tspan class="jnote">base64(</tspan><tspan class="jpun"> { </tspan><tspan class="jkey">"x402Version"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">2</tspan><tspan class="jpun">,</tspan></text>
-  <text class="mono" x="98" y="887" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"accepted"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"amount"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"43600"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"payTo"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"7BF8&#8230;ABLw"</tspan><tspan class="jpun"> },</tspan></text>
+  <text class="mono" x="98" y="887" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"accepted"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"amount"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"47960"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"payTo"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"7BF8&#8230;ABLw"</tspan><tspan class="jpun"> },</tspan></text>
   <text class="mono" x="98" y="912" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"payload"</tspan><tspan class="jpun">: { </tspan><tspan class="jnote">partially-signed USDC TransferChecked</tspan><tspan class="jpun"> } } )</tspan></text>
   <text class="sans cap" x="98" y="940" font-size="13.5">The agent signs; the PayAI facilitator co-signs the fee (gasless) and settles it on Solana.</text>
 
   <!-- ============ bridge: inside the gateway ============ -->
   <rect x="64" y="980" width="990" height="46" rx="12" fill="#6b4fa6" fill-opacity="0.05" stroke="#6b4fa6" stroke-opacity="0.22" stroke-dasharray="2 4" stroke-width="1"/>
-  <text class="sans" x="88" y="1008" font-size="13.5" fill="#57534e"><tspan font-weight="600" fill="#6b4fa6">Inside the gateway</tspan> (see the architecture map):  verify  &#8594;  reserve (anti-replay)  &#8594;  settle USDC on Solana  &#8594;  pin + jobs.list on Nosana credits.</text>
+  <text class="sans" x="88" y="1008" font-size="13.5" fill="#57534e"><tspan font-weight="600" fill="#6b4fa6">Inside the gateway</tspan>: verify + credits + pin (parallel)  &#8594;  atomic reserve  &#8594;  settle (or RPC reconcile)  &#8594;  keyed jobs/list.</text>
 
   <!-- ============ CARD 4: 200 receipt ============ -->
   <g filter="url(#psCard)">
@@ -132,8 +132,8 @@
   <text class="mono jnote" x="660" y="1174" font-size="12.5">&#8592; HS256 JWT, scoped to this deployment</text>
   <text class="mono" x="98" y="1199" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"payment"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"tx_signature"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"3dkKwc4B&#8230;j7K1s"</tspan><tspan class="jpun">,</tspan></text>
   <text class="mono jnote" x="660" y="1199" font-size="12.5">&#8592; settled on Solana mainnet</text>
-  <text class="mono" x="98" y="1224" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"amount_atomic"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"43600"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"amount_usd"</tspan><tspan class="jpun">: </tspan><tspan class="jnum">0.0436</tspan><tspan class="jpun"> },</tspan></text>
-  <text class="mono" x="98" y="1249" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"next"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"results"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"endpoints[] while RUNNING; batch by job id"</tspan><tspan class="jpun">, </tspan><tspan class="jnote">&#8230;</tspan><tspan class="jpun"> } }</tspan></text>
+  <text class="mono" x="98" y="1224" font-size="15"><tspan class="jpun">&#160;&#160;&#160;&#160;</tspan><tspan class="jkey">"amount_atomic"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"47960"</tspan><tspan class="jpun">, </tspan><tspan class="jkey">"amount_usd"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"0.04796"</tspan><tspan class="jpun"> },</tspan></text>
+  <text class="mono" x="98" y="1249" font-size="15"><tspan class="jpun">&#160;&#160;</tspan><tspan class="jkey">"next"</tspan><tspan class="jpun">: { </tspan><tspan class="jkey">"results"</tspan><tspan class="jpun">: </tspan><tspan class="jstr">"endpoints[] while RUNNING; result.url on IPFS once ended"</tspan><tspan class="jpun"> } }</tspan></text>
   <text class="sans cap" x="98" y="1286" font-size="13.5">The job id, its live service URL, a session bound to it, the on-chain receipt, and what to do next.</text>
 
   <!-- ============ footer: lifecycle ============ -->
