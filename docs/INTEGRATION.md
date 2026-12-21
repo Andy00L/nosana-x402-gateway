@@ -15,8 +15,10 @@ reach RUNNING, HTTP 200 from the job's service URL, extend (second payment, tx
 The failure paths are equally exercised: a replayed payment returns the
 original receipt, a settled payment whose job post fails is recorded as a refund
 owed with its tx (one such case on chain: tx `66rz5eLo`). The gateway was
-rewritten on 2026-12-19; the rewrite has run against fake upstreams and a TLA+
-model of the payment flow, not yet on mainnet.
+rewritten in Rust on 2026-12-20 as a single 6.9 MB binary with zero runtime
+dependencies, verified against fake upstreams, four TLA+ models, seven Kani MIR
+proofs, and differential tests against `x402-solana`, `@nosana/endpoints`,
+`@nosana/types`, and `hono/jwt`, not yet on mainnet.
 
 ## Where the gateway touches Nosana today
 

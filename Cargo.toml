@@ -1,0 +1,31 @@
+[package]
+name = "nosana-x402-gateway"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+description = "x402 payment gateway for Nosana GPU compute: POST /rent, pay USDC on Solana, get a running deployment"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
+base64 = "0.22"
+bytes = "1"
+hmac = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "signal"] }
+
+[dev-dependencies]
+proptest = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

@@ -1,6 +1,7 @@
 const STATUS_LABELS: Record<string, string> = {
   none: "No payment yet",
   reserved: "Payment reserved, settling",
+  settlement_pending: "Settle pending on-chain",
   settled: "Paid, job not confirmed yet",
   provisioned: "Paid, GPU job posted",
   provision_failed: "Paid, job post failed: refund owed",
@@ -25,12 +26,19 @@ const STEP_LABELS: Record<string, (stepEnds: { from: ModelVars; to: ModelVars })
   GatewayGivesUpForNow: () => "the retry deadline passes with no answer",
   GatewayCrashes: () => "the gateway process crashes",
   GatewayRestarts: () => "the gateway restarts",
+  ResumeCutoffCloses: () => "23 h 55 m pass, sweep stops picking up new rows",
   ResumeWindowCloses: () => "24 hours pass",
   FacilitatorSettles: () => "the facilitator settles the USDC transfer",
   FacilitatorRejects: () => "the facilitator refuses the transfer",
+  FacilitatorPending: () => "the facilitator answers settlement_pending with a tx signature",
+  ChainConfirmsPending: () => "Solana RPC confirms the pending transfer",
+  ChainFailsPending: () => "Solana RPC confirms the pending transfer failed",
+  PendingExpiresToUnknown: () => "180 s pass without on-chain confirmation",
   FacilitatorFailsAfterBroadcast: () => "the facilitator answers 5xx or the connection drops",
+  BumpEpochOnExpired: () => "Nosana returns IDEMPOTENCY_KEY_EXPIRED and epoch persists",
   GatewayPostsJob: describeJobPost,
-  SweepResumes: describeJobPost,
+  SweepStarts: () => "the sweep acquires the fulfillment guard",
+  SweepFinishes: describeJobPost,
   OperatorRefunds: ({ from }) =>
     from.row === "reserved"
       ? "the operator refunds a stale reservation after checking the chain"
@@ -39,7 +47,7 @@ const STEP_LABELS: Record<string, (stepEnds: { from: ModelVars; to: ModelVars })
         : "the operator sends the USDC back",
 };
 
-export const title = "One x402 payment through the gateway";
+export const title = "One x402 payment through the Rust gateway";
 
 export const state = (vars: { row: string }): string => STATUS_LABELS[vars.row] ?? vars.row;
 
@@ -48,4 +56,5 @@ export const group = (vars: { row: string; moneyMoved: boolean }): string =>
 
 export const colors = { closed: "teal", "money held": "orange", "no money": "blue" };
 
-export const step = (action: string, from: ModelVars, to: ModelVars): string | null => STEP_LABELS[action]?.({ from, to }) ?? null;
+export const step = (action: string, from: ModelVars, to: ModelVars): string | null =>
+  STEP_LABELS[action]?.({ from, to }) ?? null;

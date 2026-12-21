@@ -49,8 +49,11 @@ export type SettleBehavior =
   | "http-502-after-broadcast"
   | "network-error-after-broadcast"
   | "hang"
-  | "bad-signature";
-export type JobPostBehavior = "ok" | "http-503-once" | "http-503-always" | "payload-mismatch" | "hang";
+  | "bad-signature"
+  | "pending-then-confirm"
+  | "pending-then-fail"
+  | "pending-forever";
+export type JobPostBehavior = "ok" | "http-503-once" | "http-503-always" | "payload-mismatch" | "expired-key-once" | "hang";
 
 export interface FakeUpstreamControls {
   settleBehavior: SettleBehavior;
@@ -129,6 +132,9 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
     postedJobsWithoutKey: [],
   };
   let failedJobPostOnce = false;
+  let expiredKeyOnce = false;
+  const pendingTxOutcome = new Map<string, "confirm" | "fail" | "pending">();
+  const postedMarketByJob = new Map<string, string>();
 
   const countCall = (routeName: string): Promise<void> => {
     ledger.callsByRoute.set(routeName, (ledger.callsByRoute.get(routeName) ?? 0) + 1);
@@ -160,6 +166,35 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
       case "bad-signature":
         ledger.broadcastTransfers.push(transaction);
         return Response.json({ success: true, transaction: "", network: "solana" });
+      case "pending-then-confirm":
+        ledger.broadcastTransfers.push(transaction);
+        pendingTxOutcome.set(transaction, "confirm");
+        return Response.json({
+          success: false,
+          errorReason: "settlement_pending",
+          transaction,
+          network: "solana",
+          payer: "AgentPayer1111111111111111111111111111111111",
+        });
+      case "pending-then-fail":
+        pendingTxOutcome.set(transaction, "fail");
+        return Response.json({
+          success: false,
+          errorReason: "settlement_pending",
+          transaction,
+          network: "solana",
+          payer: "AgentPayer1111111111111111111111111111111111",
+        });
+      case "pending-forever":
+        ledger.broadcastTransfers.push(transaction);
+        pendingTxOutcome.set(transaction, "pending");
+        return Response.json({
+          success: false,
+          errorReason: "settlement_pending",
+          transaction,
+          network: "solana",
+          payer: "AgentPayer1111111111111111111111111111111111",
+        });
     }
   };
 
@@ -171,7 +206,11 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
     if (controls.jobPostBehavior === "payload-mismatch") {
       return Response.json({ statusCode: 409, code: "IDEMPOTENCY_KEY_PAYLOAD_MISMATCH" }, { status: 409 });
     }
-    const { timeout } = (await request.json()) as { timeout?: unknown };
+    if (controls.jobPostBehavior === "expired-key-once" && !expiredKeyOnce) {
+      expiredKeyOnce = true;
+      return Response.json({ statusCode: 409, code: "IDEMPOTENCY_KEY_EXPIRED" }, { status: 409 });
+    }
+    const { timeout, market } = (await request.json()) as { timeout?: unknown; market?: unknown };
     if (typeof timeout !== "number" || timeout < CREDIT_JOB_MIN_TIMEOUT_SECONDS) {
       return Response.json({ statusCode: 400, message: "Credit-paid jobs must run at least 3600 seconds" }, { status: 400 });
     }
@@ -183,6 +222,9 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
         ledger.postedJobsByIdempotencyKey.set(idempotencyKey, jobAddress);
       } else {
         ledger.postedJobsWithoutKey.push(jobAddress);
+      }
+      if (typeof market === "string" && market !== "") {
+        postedMarketByJob.set(jobAddress, market);
       }
     }
     if (controls.jobPostBehavior === "http-503-always") {
@@ -201,7 +243,20 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
   };
 
   const respondToRpc = async (request: Request): Promise<Response> => {
-    const rpcRequest = (await request.json()) as { id: unknown };
+    const rpcRequest = (await request.json()) as { id: unknown; method?: string; params?: unknown[] };
+    if (rpcRequest.method === "getSignatureStatuses") {
+      await countCall("POST rpc/getSignatureStatuses");
+      const signatures = Array.isArray(rpcRequest.params?.[0]) ? (rpcRequest.params[0] as string[]) : [];
+      const txSig = signatures[0] ?? "";
+      const outcome = pendingTxOutcome.get(txSig);
+      const value =
+        outcome === "confirm"
+          ? [{ confirmationStatus: "finalized", err: null }]
+          : outcome === "fail"
+            ? [{ confirmationStatus: "confirmed", err: { InstructionError: [0, "Custom"] } }]
+            : [null];
+      return Response.json({ jsonrpc: "2.0", id: rpcRequest.id, result: { value } });
+    }
     await countCall("POST rpc/getProgramAccounts");
     if (controls.queueReadFails) {
       return new Response("rpc unavailable", { status: 503 });
@@ -278,13 +333,14 @@ export const startFakeUpstreams = (port = 0): FakeUpstreams => {
     }
     if (upstreamHost === UPSTREAM_HOSTS.indexer && upstreamPath.startsWith("/jobs/")) {
       await countCall("GET indexer/jobs");
+      const jobAddress = upstreamPath.slice("/jobs/".length);
       const firstMarket = nosanaMarkets[0] as { address: string };
       return Response.json({
-        address: upstreamPath.slice("/jobs/".length),
+        address: jobAddress,
         state: controls.jobState,
         timeStart: controls.jobState === 0 ? 0 : Math.floor(Date.now() / 1000) - controls.jobStartedSecondsAgo,
         timeout: 3600,
-        market: firstMarket.address,
+        market: postedMarketByJob.get(jobAddress) ?? TEST_MARKET_ADDRESS ?? firstMarket.address,
         jobDefinition: SIGN_OFF_JOB_DEFINITION,
         ipfsResult: controls.jobState >= 2 ? SIGN_OFF_RESULT_CID : EMPTY_RESULT_CID,
       });

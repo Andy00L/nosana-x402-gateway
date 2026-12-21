@@ -2,11 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { MEASURED_LATENCY_MS, startFakeUpstreams } from "./fakeUpstreams.ts";
 
-// Usage: bun dev/bench.ts <entry file> <label> [latency scale]
-const entryFile = process.argv[2] ?? "src/main.ts";
-const runLabel = process.argv[3] ?? "current";
+// Usage: bun dev/bench.ts <entry or binary> <label> [latency scale]
+// Supports both Bun JS/TS entries (*.ts, *.js) and native binaries (e.g. target/release/nosana-x402-gateway).
+const target = process.argv[2] ?? "./target/release/nosana-x402-gateway";
+const runLabel = process.argv[3] ?? "rust";
 const latencyScale = Number(process.argv[4] ?? "1");
-const BENCH_PORT = 3990 + Math.floor(Math.random() * 9);
+const BENCH_PORT = 3900 + Math.floor(Math.random() * 90);
 const GATEWAY_URL = `http://127.0.0.1:${BENCH_PORT}`;
 const OUTPUT_DIR = ".scratch/bench";
 const JOB_DEFINITION = {
@@ -26,8 +27,11 @@ const readMemoryKb = (processId: number): { rssKb: number; peakKb: number } => {
   return { rssKb: readField("VmRSS"), peakKb: readField("VmHWM") };
 };
 
+const isJsEntry = target.endsWith(".ts") || target.endsWith(".js");
+const spawnArgs = isJsEntry ? ["bun", "--preload", "./dev/redirectFetch.ts", target] : [target];
+
 const startedAtMs = performance.now();
-const gatewayProcess = Bun.spawn(["bun", "--preload", "./dev/redirectFetch.ts", entryFile], {
+const gatewayProcess = Bun.spawn(spawnArgs, {
   env: {
     ...process.env,
     FAKE_UPSTREAMS_URL: fakeUpstreams.url,
@@ -49,7 +53,7 @@ const waitForHealth = async (): Promise<number | null> => {
     if (healthResponse?.ok) {
       return performance.now() - startedAtMs;
     }
-    await Bun.sleep(5);
+    await Bun.sleep(2);
   }
   return null;
 };
@@ -85,8 +89,8 @@ const measurePath = async (
   return {
     path: pathName,
     requests: requestCount,
-    p50Ms: Number((durationsMs[Math.floor(durationsMs.length / 2)] ?? 0).toFixed(2)),
-    maxMs: Number((durationsMs.at(-1) ?? 0).toFixed(2)),
+    p50Ms: Number((durationsMs[Math.floor(durationsMs.length / 2)] ?? 0).toFixed(3)),
+    maxMs: Number((durationsMs.at(-1) ?? 0).toFixed(3)),
     upstreamCallsPerRequest: Number(((countUpstreamCalls() - callsBefore) / requestCount).toFixed(2)),
     statuses: [...statusCounts].map(([status, count]) => `${status}x${count}`).join(" "),
   };
@@ -159,18 +163,19 @@ if (rentReceipt) {
   );
 }
 const memoryAfterLoad = readMemoryKb(gatewayProcess.pid);
-gatewayProcess.kill();
+gatewayProcess.kill("SIGTERM");
+await gatewayProcess.exited;
 fakeUpstreams.stop();
 
 const report = {
   label: runLabel,
-  entryFile,
+  target,
   latencyScale,
   upstreamLatencyMs: MEASURED_LATENCY_MS,
-  startupMs: Number(startupMs.toFixed(1)),
-  rssAfterStartupMb: Number((memoryAfterStartup.rssKb / 1024).toFixed(1)),
-  rssAfterLoadMb: Number((memoryAfterLoad.rssKb / 1024).toFixed(1)),
-  peakRssMb: Number((memoryAfterLoad.peakKb / 1024).toFixed(1)),
+  startupMs: Number(startupMs.toFixed(2)),
+  rssAfterStartupMb: Number((memoryAfterStartup.rssKb / 1024).toFixed(2)),
+  rssAfterLoadMb: Number((memoryAfterLoad.rssKb / 1024).toFixed(2)),
+  peakRssMb: Number((memoryAfterLoad.peakKb / 1024).toFixed(2)),
   measurements,
 };
 writeFileSync(`${OUTPUT_DIR}/results-${runLabel}.json`, JSON.stringify(report, null, 2));
